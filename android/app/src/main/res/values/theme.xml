@@ -1,0 +1,20 @@
+<resources>
+    <!-- Midnight surfaces and a mint accent, like ADB Ease. Screens are built in code (Ui.kt). -->
+    <style name="Theme.SmsTend" parent="android:Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/mint</item>
+        <item name="android:colorControlActivated">@color/mint</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <color name="bg">#0A0F1D</color>
+    <color name="card">#161E31</color>
+    <color name="mint">#34D399</color>
+    <color name="text">#E7ECF5</color>
+    <color name="muted">#A4B0C7</color>
+</resources>

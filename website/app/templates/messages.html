@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-shell">
+  <section class="page-intro">
+    <div>
+      <p class="eyebrow">Messages</p>
+      <h1>Synced SMS</h1>
+      <p class="intro-copy">Messages your phones uploaded. People shows one row per person; Messages shows every SMS, newest first. Refreshes every 30 seconds.</p>
+    </div>
+    <div class="flex items-end gap-2">
+      <div class="search-box"><label for="search" class="sr-only">Search</label><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="search" type="search" placeholder="Search, or topic:money" autocomplete="off" title="Words match names, numbers and text. topic:code, topic:money, topic:delivery … show one topic."></div>
+      <button id="refresh" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i>Refresh</button>
+    </div>
+  </section>
+  {% if not device_token_set %}
+  <p class="callout mb-6" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>No device token is set, so phones cannot upload. Run <code>make device-token</code>, put the line in <code>.env</code> and restart.</span></p>
+  {% endif %}
+  <div class="view-tabs mb-4" role="group" aria-label="Show messages as">
+    <button id="view-people" type="button" aria-pressed="true" title="One row per person you text with"><i class="fa-solid fa-user-group" aria-hidden="true"></i>People</button>
+    <button id="view-messages" type="button" aria-pressed="false" title="Every SMS, newest first"><i class="fa-regular fa-message" aria-hidden="true"></i>Messages</button>
+  </div>
+
+  <form id="reply-form" class="space-y-3" hidden>
+    <div class="flex items-center gap-2"><i class="fa-solid fa-reply text-indigo-500" aria-hidden="true"></i><span class="text-sm font-semibold">Reply to <span id="reply-to"></span></span><span class="panel-caption ml-auto">Sent by your phone with its own SIM</span></div>
+    <div><label for="reply-body" class="sr-only">Message</label><textarea id="reply-body" maxlength="1600" required></textarea></div>
+    <div class="flex items-center justify-end gap-2"><span id="reply-count" class="section-hint mr-auto"></span><button id="reply-cancel" type="button">Cancel</button><button id="reply-send" type="submit" class="action"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i>Send</button></div>
+  </form>
+
+  <section id="outbox-panel" class="panel mb-6" hidden>
+    <div class="panel-heading"><h3><i class="fa-solid fa-paper-plane text-indigo-500" aria-hidden="true"></i>Outbox</h3><span class="panel-caption">The Android app sends queued replies within a few seconds while “Send replies” is on.</span></div>
+    <ul id="outbox" class="message-list"></ul>
+  </section>
+
+  <div id="people-view" class="people-layout">
+    <section class="panel min-w-0">
+      <div class="panel-heading"><h3><i class="fa-solid fa-user-group text-indigo-500" aria-hidden="true"></i>People</h3><span id="people-count" class="panel-caption"></span></div>
+      <div class="people-tools mb-3">
+        <button id="filter-unread" type="button" aria-pressed="false" title="Only people with unread messages; a person you have read fades out"><i class="fa-regular fa-envelope" aria-hidden="true"></i>Unread</button>
+        <button id="mark-all-read" type="button" hidden><i class="fa-solid fa-check-double" aria-hidden="true"></i><span>Mark all as read</span></button>
+        <span class="section-hint">Read state comes from your phone; reading here does not change the phone.</span>
+      </div>
+      <div id="topic-chips" class="topic-chips mb-3" role="group" aria-label="Topics"></div>
+      <div id="people"></div>
+      <p id="people-empty" class="empty-state" hidden><i class="fa-regular fa-face-smile" aria-hidden="true"></i><span>Nobody here.</span></p>
+    </section>
+    <section id="conversation" class="panel min-w-0" hidden>
+      <div class="panel-heading">
+        <div class="flex min-w-0 items-center gap-3"><span id="person-avatar"></span><div class="min-w-0"><h3 id="person-name"></h3><p id="person-number" class="section-hint"></p></div></div>
+        <div class="flex shrink-0 gap-2"><button id="person-contact" type="button" class="message-reply"></button>
+        <button id="conversation-close" type="button" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="sr-only">Close</span></button></div>
+      </div>
+      <p id="person-history" class="person-history"></p>
+      <ol id="bubbles" class="bubbles"></ol>
+      <div id="conversation-reply" class="mt-4 border-t border-slate-100 pt-4"></div>
+    </section>
+    <section id="conversation-hint" class="panel min-w-0 text-slate-500"><i class="fa-regular fa-hand-pointer mr-2" aria-hidden="true"></i>Choose a person to read your conversation and reply.</section>
+  </div>
+
+  <div id="messages-view" hidden>
+    <div id="messages-reply" class="panel mb-6" hidden></div>
+    <section class="panel">
+      <div class="panel-heading"><h3><i class="fa-regular fa-comments text-indigo-500" aria-hidden="true"></i>Inbox</h3><span id="count" class="panel-caption"></span></div>
+      <ul id="messages" class="message-list"></ul>
+      <p id="empty" class="empty-state" hidden><i class="fa-regular fa-comment-dots" aria-hidden="true"></i>No messages yet. Point the Android app or an iOS Shortcut at <code>{{ origin }}/api/messages</code>.</p>
+    </section>
+  </div>
+</div>
+<dialog id="contact-dialog" class="contact-dialog" aria-labelledby="contact-title">
+  <form id="contact-form" method="dialog" class="space-y-4">
+    <div class="flex items-center gap-3"><span class="avatar avatar-contact"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span>
+      <div><h3 id="contact-title">Add to contacts</h3><p id="contact-number" class="section-hint"></p></div></div>
+    <div><label for="contact-name">Name</label><input id="contact-name" type="text" maxlength="64" required autocomplete="off"></div>
+    <p class="section-hint">Shown everywhere on this website instead of the number. The Android app also adds it to your phone's address book (unless the phone already has a contact for this number, which it leaves alone).</p>
+    <div class="flex items-center gap-2"><button id="contact-remove" type="button" class="danger mr-auto" hidden><i class="fa-regular fa-trash-can" aria-hidden="true"></i>Remove name</button>
+      <button id="contact-cancel" type="button">Cancel</button><button type="submit" class="action"><i class="fa-solid fa-check" aria-hidden="true"></i>Save</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="/static/js/messages.js" defer></script>{% endblock %}

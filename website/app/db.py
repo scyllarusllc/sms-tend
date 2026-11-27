@@ -1,0 +1,97 @@
+"""SQLite: one short-lived connection per request, WAL mode, and additive migrations that run on every connect."""
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator
+from pathlib import Path
+
+from .config import DB_PATH
+
+SCHEMA = '''
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    csrf_token TEXT NOT NULL,
+    email TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL,
+    address TEXT NOT NULL,
+    body TEXT NOT NULL,
+    timestamp INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    received_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_timestamp ON messages(timestamp DESC);
+CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    address TEXT NOT NULL,
+    body TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',   -- queued -> sending (a phone claimed it) -> sent | failed
+    error TEXT NOT NULL DEFAULT '',
+    device_id TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,             -- ms since epoch
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS outbox_status ON outbox(status, id);
+CREATE TABLE IF NOT EXISTS contacts (
+    key TEXT PRIMARY KEY,                    -- person key (app/people.py: person_key), e.g. 15801725368
+    name TEXT NOT NULL,                      -- saved on the website; wins over the phone's contact name
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+'''
+
+# Add new columns here instead of editing SCHEMA: existing databases get them on the next connect.
+# { table: { column: 'SQL type and default' } }
+ADDITIONS: dict[str, dict[str, str]] = {
+    'contacts': {
+        'address': "TEXT NOT NULL DEFAULT ''",      # the number as the phone wrote it, for the phone's address book
+        'deleted': 'INTEGER NOT NULL DEFAULT 0',    # removed on the website; kept so phones can remove their copy
+        'phone_status': "TEXT NOT NULL DEFAULT ''", # '' waiting for a phone, added, updated, removed, exists, failed
+        'phone_at': 'INTEGER',
+    },
+    'messages': {
+        'name': "TEXT NOT NULL DEFAULT ''",   # contact name from the phone's address book, if shared
+        'read': 'INTEGER NOT NULL DEFAULT 1',  # the phone's READ flag as of the last sync (1 = read)
+        'read_override': 'INTEGER',            # set here when you read it on the website; NULL = follow the phone
+    },
+}
+
+
+def connect(path: Path = DB_PATH) -> sqlite3.Connection:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.chmod(0o700)
+    # FastAPI may run a request's sync dependencies (get_db, current_session) on different threadpool threads.
+    # Each connection still belongs to one request and is never used by two threads at once, so this is safe.
+    db = sqlite3.connect(path, timeout=5, check_same_thread=False)
+    path.chmod(0o600)
+    db.row_factory = sqlite3.Row
+    db.execute('PRAGMA busy_timeout=5000')
+    db.execute('PRAGMA journal_mode=WAL')
+    db.execute('PRAGMA foreign_keys=ON')
+    with db:
+        db.executescript(SCHEMA)
+        for table, columns in ADDITIONS.items():
+            have = {r['name'] for r in db.execute(f'PRAGMA table_info({table})')}
+            for name, definition in columns.items():
+                if name not in have:
+                    db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+    return db
+
+
+def get_db() -> Iterator[sqlite3.Connection]:
+    """FastAPI dependency: `db: sqlite3.Connection = Depends(get_db)`."""
+    db = connect()
+    try:
+        yield db
+    finally:
+        db.close()

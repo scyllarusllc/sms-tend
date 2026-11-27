@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-shell">
+  <section class="page-intro">
+    <div>
+      <p class="eyebrow">Dashboard</p>
+      <h1>Your SMS at a glance</h1>
+      <p id="dash-updated" class="intro-copy">Loading…</p>
+    </div>
+    <div class="flex items-end gap-2">
+      <a class="button" href="/messages"><i class="fa-solid fa-message" aria-hidden="true"></i>Messages</a>
+      <button id="dash-refresh" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i>Refresh</button>
+    </div>
+  </section>
+  {% if not device_token_set %}
+  <p class="callout mb-6" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>No device token is set, so phones cannot upload. Run <code>make device-token</code>, put the line in <code>.env</code> and restart.</span></p>
+  {% endif %}
+
+  <div id="stat-tiles" class="stat-tiles" aria-live="polite"></div>
+
+  <div class="dash-grid">
+    <section class="panel dash-wide">
+      <div class="panel-heading"><h3><i class="fa-solid fa-chart-column text-indigo-500" aria-hidden="true"></i>Last 30 days</h3><span class="panel-caption">Messages per day, received and sent</span></div>
+      <div class="chart-box chart-tall"><canvas id="chart-days" role="img" aria-label="Messages per day for the last 30 days"></canvas></div>
+      <details class="chart-table"><summary>Show as table</summary><div id="table-days"></div></details>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><h3><i class="fa-solid fa-tags text-indigo-500" aria-hidden="true"></i>Topics</h3><span class="panel-caption">Received SMS · click a bar to see them</span></div>
+      <div class="chart-box"><canvas id="chart-topics" role="img" aria-label="Received messages per topic"></canvas></div>
+      <details class="chart-table"><summary>Show as table</summary><div id="table-topics"></div></details>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><h3><i class="fa-solid fa-ranking-star text-indigo-500" aria-hidden="true"></i>Most messages</h3><span class="panel-caption">Top 10 people · click to open</span></div>
+      <div class="chart-box"><canvas id="chart-people" role="img" aria-label="People with the most messages"></canvas></div>
+      <details class="chart-table"><summary>Show as table</summary><div id="table-people"></div></details>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><h3><i class="fa-regular fa-clock text-indigo-500" aria-hidden="true"></i>Time of day</h3><span class="panel-caption">When received SMS arrive</span></div>
+      <div class="chart-box"><canvas id="chart-hours" role="img" aria-label="Received messages per hour of the day"></canvas></div>
+      <details class="chart-table"><summary>Show as table</summary><div id="table-hours"></div></details>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><h3><i class="fa-regular fa-calendar text-indigo-500" aria-hidden="true"></i>Day of week</h3><span class="panel-caption">When received SMS arrive</span></div>
+      <div class="chart-box"><canvas id="chart-weekdays" role="img" aria-label="Received messages per day of the week"></canvas></div>
+      <details class="chart-table"><summary>Show as table</summary><div id="table-weekdays"></div></details>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><h3><i class="fa-solid fa-address-book text-indigo-500" aria-hidden="true"></i>Who texts you</h3><a class="panel-caption link" href="/contacts">All contacts ›</a></div>
+      <ul id="sender-kinds" class="kind-list"></ul>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><h3><i class="fa-solid fa-mobile-screen-button text-indigo-500" aria-hidden="true"></i>Phones and replies</h3></div>
+      <ul id="device-list" class="kind-list"></ul>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/vendor/chartjs/chart.umd.min.js" defer></script><script src="/static/js/dashboard.js" defer></script>{% endblock %}

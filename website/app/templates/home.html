@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-shell">
+  <section class="page-intro">
+    <div>
+      <p class="eyebrow">Welcome</p>
+      <h1>SMS Tend</h1>
+      <p class="intro-copy">Your phone’s SMS, readable in any browser. The Android app uploads messages to this site; you sign in to read them.</p>
+    </div>
+    <div class="flex gap-2">
+      <a class="action" href="/login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Sign in</a>
+    </div>
+  </section>
+  <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% for icon, heading, body in [
+      ('fa-mobile-screen', 'From your phone', 'The Android app sends every SMS as it arrives; iPhones forward through a Shortcuts automation.'),
+      ('fa-lock', 'Only for you', 'One administrator account. Phones use their own token and cannot sign in.'),
+      ('fa-database', 'Self-hosted', 'Messages stay in one SQLite file on your own server.')] %}
+    <article class="panel"><h2 class="flex items-center gap-2"><i class="fa-solid {{ icon }} text-indigo-500" aria-hidden="true"></i>{{ heading }}</h2><p class="mt-2 text-slate-600">{{ body }}</p></article>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

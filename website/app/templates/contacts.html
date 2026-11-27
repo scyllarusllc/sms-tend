@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-shell">
+  <section class="page-intro">
+    <div>
+      <p class="eyebrow">Contacts</p>
+      <h1>Everyone you text with</h1>
+      <p id="contacts-count" class="intro-copy">Loading…</p>
+    </div>
+    <div class="flex items-end gap-2">
+      <div class="search-box"><label for="contacts-search" class="sr-only">Search</label><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="contacts-search" type="search" placeholder="Name, number or topic:money" autocomplete="off"></div>
+    </div>
+  </section>
+  <div class="contacts-tools mb-4">
+    <div class="view-tabs" role="group" aria-label="Show">
+      <button type="button" data-kind="" aria-pressed="true"><i class="fa-solid fa-users" aria-hidden="true"></i>All</button>
+      <button type="button" data-kind="contact" aria-pressed="false"><i class="fa-solid fa-user" aria-hidden="true"></i>Contacts</button>
+      <button type="button" data-kind="mobile" aria-pressed="false"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i>Mobile</button>
+      <button type="button" data-kind="service" aria-pressed="false"><i class="fa-solid fa-building" aria-hidden="true"></i>Services</button>
+    </div>
+    <label class="sort-box"><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i><span class="sr-only">Sort by</span>
+      <select id="contacts-sort"><option value="recent">Most recent</option><option value="count">Most messages</option><option value="unread">Most unread</option><option value="name">Name</option></select>
+    </label>
+  </div>
+  <section class="panel p-0">
+    <ul id="contacts" class="contact-list"></ul>
+    <p id="contacts-empty" class="empty-state px-5" hidden><i class="fa-regular fa-face-meh" aria-hidden="true"></i>Nobody matches.</p>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/contacts.js" defer></script>{% endblock %}

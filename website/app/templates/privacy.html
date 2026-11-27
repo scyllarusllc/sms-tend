@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-shell max-w-3xl">
+  <p class="eyebrow">Privacy</p>
+  <h1>Privacy</h1>
+  <section class="panel mt-6 space-y-3 text-slate-700">
+    <p>This site stores the SMS messages that your own phones upload: sender or recipient number, message text, time, and the phone's model name. They are kept in a SQLite file on the server that runs this site until you delete that file. Nothing is sent to any third party.</p>
+    <p>SMS often contain one-time codes and other private information. Run this site only on a server you control, over HTTPS, with a long random device token.</p>
+    <p>This site sets one session cookie when you sign in. It is HttpOnly, is not readable by scripts and is removed when you sign out. If Google sign-in is turned on, Google learns that you signed in here.</p>
+  </section>
+</div>
+{% endblock %}

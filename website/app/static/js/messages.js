@@ -1,0 +1,505 @@
+'use strict';
+// Messages page. Two views, like Inbox Tend: People (one row per person, the default) and Messages (every SMS).
+// Everything is built with textContent (el()): SMS text and contact names are untrusted.
+const search = document.getElementById('search');
+const refreshButton = document.getElementById('refresh');
+const tabs = {people: document.getElementById('view-people'), messages: document.getElementById('view-messages')};
+let view = 'people', personKey = null, loading = false;
+// Unread filter (People view), remembered in this browser like Inbox Tend.
+const unreadKey = 'smstend-people-unread';
+let onlyUnread = false;
+try { onlyUnread = localStorage.getItem(unreadKey) === 'true'; } catch (_) { /* storage may be off */ }
+let people = [];               // the last list shown
+const lingering = new Set();   // read people kept on screen until their row has faded out
+
+// ---------------------------------------------------------------- time labels
+function ago(ms) {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  return Math.floor(s / 86400) + ' d ago';
+}
+function timeEl(ms, extra = '') {   // "x ago" in the text, the exact time in the tooltip.
+  const node = el('time', ago(ms), 'message-time');
+  node.dateTime = new Date(ms).toISOString();
+  node.title = new Date(ms).toLocaleString() + extra;
+  return node;
+}
+function dayLabel(ms) {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  if (ms >= start.getTime()) return 'Today';
+  if (ms >= start.getTime() - 86400000) return 'Yesterday';
+  return 'Earlier';
+}
+const canReply = address => /[0-9]/.test(address);   // Names like "Bank" and most short codes cannot receive a reply.
+
+// ---------------------------------------------------------------- People view
+function personRow(p) {
+  const row = el('button', undefined, p.unread ? 'person-row unread' : 'person-row');
+  row.type = 'button';
+  row.dataset.key = p.key;
+  row.setAttribute('aria-current', p.key === personKey ? 'true' : 'false');
+  const top = el('span', undefined, 'person-top');
+  const badge = el('span', p.unread ? p.unread + '/' + p.count : String(p.count), p.unread ? 'badge unread-badge' : 'badge');
+  badge.title = p.unread ? p.unread + ' unread of ' + p.count + ' messages' : p.count + ' messages';
+  top.append(el('span', p.name || p.address, 'person-name'), badge);
+  const topics = topicIcons(p.topics);   // plain icons: the row itself is a button (search a topic with the chips above)
+  if (topics) top.append(topics);
+  top.append(timeEl(p.last.timestamp));
+  const snippet = el('span', undefined, 'person-snippet');
+  if (p.last.type === 'sent') snippet.append(icon('reply'), 'You: ');   // your own last word
+  snippet.append(p.last.body.replace(/\s+/g, ' '));
+  const main = el('span', undefined, 'person-main');
+  main.append(top);
+  if (p.name) main.append(el('span', p.address, 'person-number'));
+  main.append(snippet);
+  if (search.value.trim() && p.matches) main.append(el('span', p.matches + (p.matches === 1 ? ' match' : ' matches'), 'person-number'));
+  row.append(avatar(p), main);
+  row.addEventListener('click', () => openPerson(p.key));
+  const wrap = el('div', undefined, 'person-wrap');
+  wrap.dataset.key = p.key;
+  wrap.append(row);
+  return wrap;
+}
+
+// Shown in the list: with "Unread" on, people with unread messages, the open person, and read people still fading.
+const visible = p => !onlyUnread || p.unread > 0 || p.key === personKey || lingering.has(p.key);
+
+async function loadPeople() {
+  const q = search.value.trim();
+  const data = await request('/api/people' + (q ? '?q=' + encodeURIComponent(q) : ''));
+  people = data.people;
+  renderPeople(q, data.unread);
+  if (personKey) await loadConversation();
+}
+
+function renderPeople(q = search.value.trim(), unread = people.reduce((n, p) => n + p.unread, 0)) {
+  renderTopicChips();
+  const shown = people.filter(visible);
+  const sections = [];
+  let current;
+  for (const p of shown) {   // Today / Yesterday / Earlier, by the last message.
+    const label = dayLabel(p.last.timestamp);
+    if (!current || current.label !== label) {
+      current = {label, list: el('div', undefined, 'person-list')};
+      sections.push(current);
+    }
+    current.list.append(personRow(p));
+  }
+  document.getElementById('people').replaceChildren(...sections.flatMap(s => [el('h4', s.label, 'day-label'), s.list]));
+  document.getElementById('people-empty').hidden = shown.length > 0;
+  document.querySelector('#people-empty span').textContent = onlyUnread ? 'Nothing unread.' : 'Nobody yet.';
+  document.getElementById('people-count').textContent = shown.length + (shown.length === 1 ? ' person' : ' people') +
+    (q ? ' matching' : '') + (unread ? ' · ' + unread + ' unread' : '');
+  const markAll = document.getElementById('mark-all-read');
+  markAll.hidden = !unread || Boolean(q);
+  markAll.lastChild.textContent = 'Mark all as read (' + unread + ')';
+}
+
+// A person you have read leaves the "Unread" list: after a moment (and once the pointer has left the row) it
+// fades, then its row closes. Opening them again, or new unread messages, stops it.
+function retire(key) {
+  // The list may be redrawn meanwhile (a refresh), so look the row up again at every step.
+  const row = () => document.querySelector(`.person-wrap[data-key="${CSS.escape(key)}"]`);
+  const eligible = () => {
+    const p = people.find(x => x.key === key);
+    return onlyUnread && view === 'people' && key !== personKey && (!p || !p.unread) && row() !== null;
+  };
+  if (!eligible()) { lingering.delete(key); return; }
+  lingering.add(key);
+  const attempt = () => {
+    if (!eligible()) { lingering.delete(key); return; }
+    const wrap = row();
+    if (wrap.matches(':hover')) { wrap.addEventListener('pointerleave', () => setTimeout(attempt, 150), {once: true}); return; }
+    wrap.classList.add('read-leaving');
+    setTimeout(() => {
+      wrap.classList.remove('read-leaving');
+      if (!eligible()) { lingering.delete(key); return; }
+      row().classList.add('read-collapsing');
+      setTimeout(() => { lingering.delete(key); renderPeople(); }, 320);
+    }, 400);
+  };
+  setTimeout(attempt, 1000);
+}
+
+function leavePerson(previous) {   // Called when the open person changes or closes.
+  if (previous && previous !== personKey && onlyUnread) retire(previous);
+}
+
+// Read on the website only (Android lets only the default SMS app change the phone's READ flag).
+async function markRead(key) {
+  const p = people.find(x => x.key === key);
+  const before = p ? p.unread : 0;
+  if (p) { p.unread = 0; renderPeople(); }
+  try { await request('/api/people/read', 'POST', {key, read: true}); }
+  catch (error) { if (p) { p.unread = before; renderPeople(); } notify(error.message, true); }
+}
+
+async function openPerson(key) {
+  const previous = personKey;
+  personKey = key;
+  leavePerson(previous);
+  history.replaceState(null, '', '#p=' + encodeURIComponent(key));
+  document.querySelectorAll('.person-row').forEach(r => r.setAttribute('aria-current', r.dataset.key === key ? 'true' : 'false'));
+  try { await loadConversation(); document.getElementById('conversation').scrollIntoView({block: 'nearest'}); }
+  catch (error) { notify(error.message, true); }
+}
+
+function closePerson() {
+  const previous = personKey;
+  personKey = null;
+  leavePerson(previous);
+  history.replaceState(null, '', location.pathname);
+  document.getElementById('conversation').hidden = true;
+  document.getElementById('conversation-hint').hidden = false;
+  document.querySelectorAll('.person-row').forEach(r => r.setAttribute('aria-current', 'false'));
+  replyForm.hidden = true;
+}
+
+const STATUS = {queued: ['Waiting for phone', 'badge tone-warn', 'clock'], sending: ['Sending', 'badge tone-warn', 'send'],
+                sent: ['Sent', 'badge tone-ok', 'check'], failed: ['Failed', 'badge tone-bad', 'warn']};
+function statusBadge(status) {
+  const [label, cls, name] = STATUS[status] || [status, 'badge', 'hourglass'];
+  const badge = el('span', undefined, cls);
+  badge.append(icon(name), label);
+  return badge;
+}
+
+// A topic icon searches for that topic (Inbox Tend's topic:money); pressing the active one clears it.
+function pickTopic(code) {
+  const query = 'topic:' + code;
+  search.value = search.value.trim() === query ? '' : query;
+  load();
+}
+
+// Chips above the People list: each topic with how many people it concerns.
+let topicCounts = null;
+function renderTopicChips() {
+  const box = document.getElementById('topic-chips');
+  if (!box) return;
+  const active = (search.value.match(/topic:([a-z_]+)/) || [])[1];
+  if (!active || !topicCounts) {   // counts of the whole list, kept while a topic is chosen
+    topicCounts = {};
+    for (const p of people) for (const code of p.topics || []) topicCounts[code] = (topicCounts[code] || 0) + 1;
+  }
+  box.replaceChildren(...Object.keys(TOPICS).filter(code => topicCounts[code]).map(code => {
+    const chip = el('button', undefined, 'topic-chip');
+    chip.type = 'button';
+    chip.dataset.topic = code;
+    chip.setAttribute('aria-pressed', String(code === active));
+    chip.title = 'People whose messages are about ' + TOPICS[code].label.toLowerCase();
+    const i = el('i', undefined, 'fa-solid fa-fw ' + TOPICS[code].icon);
+    i.setAttribute('aria-hidden', 'true');
+    chip.append(i, TOPICS[code].label, el('span', String(topicCounts[code]), 'topic-count'));
+    chip.addEventListener('click', () => pickTopic(code));
+    return chip;
+  }));
+}
+
+async function loadConversation() {
+  let data;
+  try { data = await request('/api/people/conversation?key=' + encodeURIComponent(personKey)); }
+  catch (error) { closePerson(); throw error; }
+  const p = data.person;
+  document.getElementById('person-name').textContent = p.name || p.address;
+  document.getElementById('person-number').textContent = p.name ? p.address : '';
+  const since = new Date(p.first).toLocaleDateString();
+  const history = document.getElementById('person-history');
+  const fact = (name, text) => { const s = el('span', undefined, 'fact'); s.append(icon(name), text); return s; };
+  history.replaceChildren(fact('calendar', 'Since ' + since), fact('comments', p.count + (p.count === 1 ? ' message' : ' messages')),
+                          fact('received', p.received + ' received'), fact('sent', p.sent + ' sent'));
+  const about = topicIcons(p.topics, pickTopic);
+  if (about) history.append(about);
+  if (p.phone_contact) {   // what the phone did with the name saved here
+    const [name, text, title] = {
+      '': ['hourglass', 'Adding to phone…', 'Waiting for the Android app (Live sync on, contacts allowed)'],
+      added: ['mobile', 'In phone contacts', 'The Android app added this name to the address book'],
+      updated: ['mobile', 'In phone contacts', 'The Android app renamed its contact'],
+      exists: ['user', 'Phone has its own contact', 'The phone already had a contact for this number; it was left as it is'],
+      failed: ['warn', 'Phone could not add it', 'The Android app could not write the contact'],
+    }[p.phone_contact.status] || ['hourglass', p.phone_contact.status, ''];
+    const f = fact(name, text);
+    f.title = title;
+    f.classList.add('phone-contact-' + (p.phone_contact.status || 'waiting'));
+    history.append(f);
+    if (!p.phone_contact.status) setTimeout(() => personKey === p.key && loadConversation().catch(() => {}), 5000);   // watch until the phone reports
+  }
+  document.getElementById('person-avatar').replaceChildren(avatar(p));
+  const contactButton = document.getElementById('person-contact');
+  contactButton.replaceChildren(icon(p.name ? 'user-pen' : 'user-plus'), p.name ? 'Edit name' : 'Add to contacts');
+  contactButton.title = p.saved ? 'Saved on this website' : p.name ? 'Name from your phone; give it another name here' : 'Give this number a name';
+  contactButton.onclick = () => openContact(p.key, p.address, p.name, p.saved);
+  const list = document.getElementById('bubbles');
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40 || list.dataset.key !== p.key;
+  const items = data.messages.map(m => {
+    // Messages that were unread when you opened the conversation keep a ring until the next refresh.
+    const item = el('li', undefined, 'bubble ' + (m.type === 'sent' ? 'bubble-sent' : 'bubble-received') + (m.unread ? ' bubble-unread' : ''));
+    const meta = el('div', undefined, 'bubble-meta');
+    meta.append(timeEl(m.timestamp, ' · ' + m.deviceId));
+    const topics = m.type === 'sent' ? null : topicIcons(m.topics, pickTopic);
+    if (topics) meta.append(topics);
+    item.append(el('p', m.body, 'bubble-body'), meta);
+    return item;
+  });
+  for (const r of data.replies) {   // Replies still on their way (or failed) sit at the end.
+    const item = el('li', undefined, 'bubble bubble-sent bubble-pending');
+    const meta = el('div', undefined, 'bubble-meta');
+    meta.append(statusBadge(r.status), timeEl(r.updatedAt));
+    item.append(el('p', r.body, 'bubble-body'), meta);
+    if (r.error) item.append(el('p', r.error, 'message-error'));
+    items.push(item);
+  }
+  list.replaceChildren(...items);
+  list.dataset.key = p.key;
+  if (atBottom) list.scrollTop = list.scrollHeight;   // Newest at the bottom, like a phone; keep the place if you scrolled up.
+  document.getElementById('conversation').hidden = false;
+  document.getElementById('conversation-hint').hidden = true;
+  if (p.can_reply) {
+    if (replyAddress !== p.address || replyForm.hidden) openReply(p.address, document.getElementById('conversation-reply'), false);
+  } else {
+    replyForm.hidden = true;
+  }
+  if (data.replies.some(r => r.status === 'queued' || r.status === 'sending')) watchOutbox();
+  if (p.unread) markRead(p.key);   // Opening a conversation reads it, like Inbox Tend.
+}
+
+// ---------------------------------------------------------------- Messages view
+function messageRow(m) {
+  const item = el('li', undefined, m.unread ? 'message-item unread' : 'message-item');
+  const meta = el('div', undefined, 'message-meta');
+  const badge = el('span', undefined, m.type === 'sent' ? 'badge' : 'badge tone-ok');
+  badge.append(icon(m.type === 'sent' ? 'sent' : 'received'), m.type === 'sent' ? 'sent' : 'received');
+  meta.append(el('span', m.name ? m.name + ' · ' + m.address : m.address, 'message-address'), badge);
+  const topics = topicIcons(m.topics, pickTopic);
+  if (topics) meta.append(topics);
+  meta.append(timeEl(m.timestamp, ' · ' + m.deviceId));
+  if (!m.name) {   // a bare number: give it a name
+    const add = el('button', undefined, 'message-reply');
+    add.type = 'button';
+    add.append(icon('user-plus'), 'Add to contacts');
+    add.addEventListener('click', () => openContact(m.key, m.address, '', false));
+    meta.append(add);
+  }
+  if (canReply(m.address)) {
+    const reply = el('button', undefined, 'message-reply');
+    reply.type = 'button';
+    reply.append(icon('reply'), 'Reply');
+    reply.addEventListener('click', () => openReply(m.address, document.getElementById('messages-reply'), true));
+    meta.append(reply);
+  }
+  item.append(meta, el('p', m.body, 'message-body'));
+  return item;
+}
+
+async function loadMessages() {
+  const q = search.value.trim();
+  const data = await request('/api/messages?limit=500' + (q ? '&q=' + encodeURIComponent(q) : ''));
+  document.getElementById('messages').replaceChildren(...data.messages.map(messageRow));
+  document.getElementById('empty').hidden = data.total > 0;
+  document.getElementById('count').textContent = (q ? data.messages.length + ' matching · ' : '') + data.total + ' total';
+}
+
+// ---------------------------------------------------------------- loading and switching
+async function load() {
+  if (loading) return;
+  loading = true;
+  refreshButton.disabled = true;
+  try {
+    await sessionReady;
+    await (view === 'people' ? loadPeople() : loadMessages());
+  } catch (error) { notify(error.message, true); }
+  finally { loading = false; refreshButton.disabled = false; }
+}
+
+function showView(next, save = true) {
+  view = next;
+  for (const [name, tab] of Object.entries(tabs)) tab.setAttribute('aria-pressed', String(name === view));
+  document.getElementById('people-view').hidden = view !== 'people';
+  document.getElementById('messages-view').hidden = view !== 'messages';
+  replyForm.hidden = true;
+  document.getElementById('messages-reply').hidden = true;
+  if (save) request('/api/settings', 'PATCH', {messages_view: view}).catch(() => {});   // Remembered for next time.
+  load();
+}
+tabs.people.addEventListener('click', () => showView('people'));
+tabs.messages.addEventListener('click', () => showView('messages'));
+document.getElementById('conversation-close').addEventListener('click', closePerson);
+
+const unreadButton = document.getElementById('filter-unread');
+unreadButton.setAttribute('aria-pressed', String(onlyUnread));
+unreadButton.addEventListener('click', () => {
+  onlyUnread = !onlyUnread;
+  try { localStorage.setItem(unreadKey, String(onlyUnread)); } catch (_) { /* keep working */ }
+  unreadButton.setAttribute('aria-pressed', String(onlyUnread));
+  lingering.clear();
+  renderPeople();
+});
+document.getElementById('mark-all-read').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const n = people.reduce((sum, p) => sum + p.unread, 0);
+  if (!confirm('Mark ' + n + ' unread message(s) as read? Only SMS Tend changes; your phone keeps its own read state.')) return;
+  button.disabled = true;
+  try {
+    await request('/api/people/read', 'POST', {key: null, read: true});
+    if (onlyUnread) for (const p of people) if (p.unread) lingering.add(p.key);   // fade them out together
+    for (const p of people) p.unread = 0;
+    renderPeople();
+    for (const key of [...lingering]) retire(key);
+  } catch (error) { notify(error.message, true); }
+  finally { button.disabled = false; }
+});
+
+// ---------------------------------------------------------------- replies (one form, moved where it is needed)
+const replyForm = document.getElementById('reply-form');
+const replyBody = document.getElementById('reply-body');
+const replySend = document.getElementById('reply-send');
+let replyAddress = '';
+
+function openReply(address, container, focus) {
+  if (replyAddress !== address) replyBody.value = '';
+  replyAddress = address;
+  document.getElementById('reply-to').textContent = address;
+  container.append(replyForm);
+  container.hidden = false;
+  replyForm.hidden = false;
+  document.getElementById('reply-cancel').hidden = view === 'people';   // In a conversation the box simply stays.
+  countReply();
+  if (focus) { container.scrollIntoView({block: 'nearest'}); replyBody.focus(); }
+}
+
+function closeReply() { replyForm.hidden = true; replyBody.value = ''; document.getElementById('messages-reply').hidden = true; }
+
+function countReply() {   // GSM-7 fits 160 characters per SMS; anything else (emoji, Chinese) fits 70.
+  const n = replyBody.value.length;
+  const perPart = /^[\x20-\x7E\n\r]*$/.test(replyBody.value) ? 160 : 70;
+  document.getElementById('reply-count').textContent = n ? n + ' characters · ' + Math.ceil(n / perPart) + ' SMS' : '';
+}
+
+replyBody.addEventListener('input', countReply);
+document.getElementById('reply-cancel').addEventListener('click', closeReply);
+replyForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  replySend.disabled = true;
+  try {
+    await request('/api/outbox', 'POST', {address: replyAddress, body: replyBody.value});
+    replyBody.value = '';
+    countReply();
+    notify('Queued. Your phone will send it.');
+    if (view === 'messages') closeReply();
+    else await loadConversation();
+    loadOutbox();
+  } catch (error) { notify(error.message, true); }
+  finally { replySend.disabled = false; }
+});
+
+// ---------------------------------------------------------------- outbox
+let outboxTimer;
+
+function outboxRow(r) {
+  const item = el('li', undefined, 'message-item');
+  const meta = el('div', undefined, 'message-meta');
+  meta.append(el('span', '→ ' + r.address, 'message-address'), statusBadge(r.status),
+              timeEl(r.updatedAt, r.deviceId ? ' · ' + r.deviceId : ''));
+  if (r.status === 'queued') {
+    const cancel = el('button', undefined, 'message-reply danger');
+    cancel.type = 'button';
+    cancel.append(icon('xmark'), 'Cancel');
+    cancel.addEventListener('click', async () => {
+      cancel.disabled = true;
+      try { await request('/api/outbox/' + r.id, 'DELETE'); loadOutbox(); if (personKey) loadConversation(); }
+      catch (error) { notify(error.message, true); cancel.disabled = false; }
+    });
+    meta.append(cancel);
+  }
+  item.append(meta, el('p', r.body, 'message-body'));
+  if (r.error) item.append(el('p', r.error, 'message-error'));
+  return item;
+}
+
+function watchOutbox() { clearTimeout(outboxTimer); outboxTimer = setTimeout(loadOutbox, 4000); }
+
+async function loadOutbox() {
+  clearTimeout(outboxTimer);
+  try {
+    await sessionReady;
+    const {replies} = await request('/api/outbox?limit=20');
+    const pending = replies.filter(r => r.status === 'queued' || r.status === 'sending');
+    // In People view the conversation shows its own replies; the panel lists only what is still on its way.
+    const shown = view === 'people' ? pending : replies;
+    document.getElementById('outbox-panel').hidden = shown.length === 0;
+    document.getElementById('outbox').replaceChildren(...shown.map(outboxRow));
+    if (pending.length) watchOutbox();   // Watch closely until the phone reports back.
+    else if (replies.some(r => Date.now() - r.updatedAt < 60000)) load();
+  } catch (error) { notify(error.message, true); }
+}
+
+// ---------------------------------------------------------------- start
+let typing;
+search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(load, 250); });
+refreshButton.addEventListener('click', load);
+setInterval(() => { load(); loadOutbox(); }, 30000);
+
+(async () => {
+  await sessionReady;
+  await topicsReady;
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const fromHash = hash.get('p');
+  if (fromHash) personKey = fromHash;
+  if (hash.get('q')) { search.value = hash.get('q'); history.replaceState(null, '', location.pathname); }   // from the dashboard
+  let saved = 'people';
+  try { saved = (await request('/api/settings')).settings.messages_view; } catch (_) { /* keep the default */ }
+  showView(saved === 'messages' && !fromHash ? 'messages' : 'people', false);
+  loadOutbox();
+})();
+
+// Links to this page that only change the hash (#p=<person>, #q=<search>) arrive here without a reload.
+window.addEventListener('hashchange', () => {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.get('q') !== null) {
+    search.value = hash.get('q');
+    history.replaceState(null, '', location.pathname);
+    if (view !== 'people') showView('people'); else load();
+  } else if (hash.get('p') && hash.get('p') !== personKey) {
+    if (view !== 'people') showView('people');
+    openPerson(hash.get('p'));
+  }
+});
+
+// ---------------------------------------------------------------- add to contacts (a name saved on the website)
+const contactDialog = document.getElementById('contact-dialog');
+const contactName = document.getElementById('contact-name');
+let contactKey = '';
+
+function openContact(key, address, name, saved) {
+  contactKey = key;
+  document.getElementById('contact-title').textContent = name ? 'Edit name' : 'Add to contacts';
+  document.getElementById('contact-number').textContent = address;
+  document.getElementById('contact-remove').hidden = !saved;
+  contactName.value = name || '';
+  contactDialog.showModal();
+  contactName.focus();
+  contactName.select();
+}
+
+async function contactChanged(message) {
+  contactDialog.close();
+  notify(message);
+  await load();
+  if (personKey === contactKey && view === 'people') await loadConversation();
+}
+
+document.getElementById('contact-cancel').addEventListener('click', () => contactDialog.close());
+document.getElementById('contact-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const {contact} = await request('/api/contacts/' + encodeURIComponent(contactKey), 'PUT', {name: contactName.value});
+    await contactChanged('Saved ' + contact.name + ' to your contacts.');
+  } catch (error) { notify(error.message, true); }
+});
+document.getElementById('contact-remove').addEventListener('click', async () => {
+  try {
+    await request('/api/contacts/' + encodeURIComponent(contactKey), 'DELETE');
+    await contactChanged('Name removed.');
+  } catch (error) { notify(error.message, true); }
+});

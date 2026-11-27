@@ -1,0 +1,36 @@
+"""Settings come from the environment, then from .env. Only the named keys are read; .env is never run as shell code."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KEYS = ('SMS_TEND_ORIGIN', 'SMS_TEND_ADMIN_EMAIL', 'SMS_TEND_ADMIN_PASSWORD_HASH',
+        'SMS_TEND_GOOGLE_CLIENT_ID', 'SMS_TEND_GOOGLE_CLIENT_SECRET', 'SMS_TEND_DB',
+        'SMS_TEND_DEVICE_TOKEN')
+
+
+def read_config(path: Path = ROOT / '.env') -> dict[str, str]:
+    values: dict[str, str] = {}
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            key, sep, value = line.partition('=')
+            if sep and key in KEYS:
+                values[key] = value.strip()
+    for key in KEYS:
+        if key in os.environ:
+            values[key] = os.environ[key]
+    return values
+
+
+CONFIG = read_config()
+ORIGIN = CONFIG.get('SMS_TEND_ORIGIN', 'http://127.0.0.1:8120').rstrip('/')
+SECURE_COOKIES = ORIGIN.startswith('https://')
+DB_PATH = Path(CONFIG.get('SMS_TEND_DB') or ROOT / 'data' / 'sms-tend.sqlite3')
+ADMIN_EMAIL = CONFIG.get('SMS_TEND_ADMIN_EMAIL', '').strip().lower()
+ADMIN_PASSWORD_HASH = CONFIG.get('SMS_TEND_ADMIN_PASSWORD_HASH', '')
+GOOGLE_CLIENT_ID = CONFIG.get('SMS_TEND_GOOGLE_CLIENT_ID', '')
+GOOGLE_CLIENT_SECRET = CONFIG.get('SMS_TEND_GOOGLE_CLIENT_SECRET', '')
+# Phones (Android app, iOS app, Shortcuts) send this as `Authorization: Bearer <token>`.
+DEVICE_TOKEN = CONFIG.get('SMS_TEND_DEVICE_TOKEN', '')
+GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and ADMIN_EMAIL)

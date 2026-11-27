@@ -1,0 +1,112 @@
+package com.example.smstend
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** A reply written on the website, waiting to be sent by this phone. */
+data class Reply(val id: Long, val address: String, val body: String)
+
+/** A name saved (or removed) on the website, for this phone's address book. */
+data class SavedContact(val key: String, val name: String, val address: String, val deleted: Boolean, val updatedAt: Long)
+
+/** A message read (or marked unread) on the website, to apply to this phone. */
+data class ReadMark(val address: String, val body: String, val timestamp: Long, val read: Boolean)
+
+/** Talks to the website. Call it off the main thread. */
+class SyncClient(private val settings: SyncSettings) {
+
+    /** Returns how many messages the server added (duplicates are ignored server-side). */
+    fun upload(messages: List<SmsMessageData>): Int {
+        if (messages.isEmpty()) return 0
+        val payload = JSONArray().apply {
+            messages.forEach { put(it.toJson(settings.deviceId)) }
+        }
+        val conn = URL("${settings.serverUrl}/api/messages").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 20_000
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer ${settings.token}")
+            conn.outputStream.use { it.write(payload.toString().toByteArray()) }
+
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
+                throw IllegalStateException("HTTP $code $err")
+            }
+            val body = conn.inputStream.bufferedReader().readText()
+            return JSONObject(body).optInt("added", 0)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Takes the replies queued on the website. Each one must be reported with [reportReply]. */
+    fun claimReplies(): List<Reply> {
+        val body = post("/api/outbox/claim", JSONObject().put("deviceId", settings.deviceId).toString())
+        val list = JSONObject(body).getJSONArray("replies")
+        return (0 until list.length()).map { i ->
+            val r = list.getJSONObject(i)
+            Reply(r.getLong("id"), r.getString("address"), r.getString("body"))
+        }
+    }
+
+    /** Tells the website whether a reply went out. `error == null` means sent. */
+    fun reportReply(id: Long, error: String?) {
+        val payload = JSONObject()
+            .put("status", if (error == null) "sent" else "failed")
+            .put("error", (error ?: "").take(300))
+            .put("deviceId", settings.deviceId)
+        post("/api/outbox/$id/result", payload.toString())
+    }
+
+    /** What was read or marked unread on the website (see POST /api/phone/read-marks). */
+    fun readMarks(): List<ReadMark> {
+        val body = post("/api/phone/read-marks", JSONObject().put("deviceId", settings.deviceId).toString())
+        val list = JSONObject(body).getJSONArray("marks")
+        return (0 until list.length()).map { i ->
+            val m = list.getJSONObject(i)
+            ReadMark(m.getString("address"), m.getString("body"), m.getLong("timestamp"), m.getBoolean("read"))
+        }
+    }
+
+    /** Names saved or removed on the website after `since` (POST /api/phone/contacts), oldest first. */
+    fun savedContacts(since: Long): List<SavedContact> {
+        val body = post("/api/phone/contacts", JSONObject().put("deviceId", settings.deviceId).put("since", since).toString())
+        val list = JSONObject(body).getJSONArray("contacts")
+        return (0 until list.length()).map { i ->
+            val c = list.getJSONObject(i)
+            SavedContact(c.getString("key"), c.getString("name"), c.getString("address"), c.getBoolean("deleted"), c.getLong("updatedAt"))
+        }
+    }
+
+    /** What this phone did with one saved name: added, updated, removed, exists (left alone) or failed. */
+    fun reportContact(key: String, status: String) {
+        post("/api/phone/contacts/result", JSONObject().put("key", key).put("status", status).put("deviceId", settings.deviceId).toString())
+    }
+
+    private fun post(path: String, json: String): String {
+        val conn = URL("${settings.serverUrl}$path").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 20_000
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer ${settings.token}")
+            conn.outputStream.use { it.write(json.toByteArray()) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
+                throw IllegalStateException("HTTP $code $err")
+            }
+            return conn.inputStream.bufferedReader().readText()
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

@@ -1,0 +1,243 @@
+/* Design system source. Compiled to app/static/css/app.css by:  npm run build:css
+ *
+ * Tailwind CSS v4, compiled ahead of time so the pages need no script and the CSP stays strict (no inline styles, no CDN).
+ * Icons are Font Awesome Free (app/static/vendor/fontawesome).
+ *
+ * Rules of the house, so that every page looks like one product:
+ *  - one palette: slate neutrals, indigo for actions/selection/links, emerald/amber/rose for status;
+ *  - one control look: every <button>, <input>, <select> and <textarea> is styled in the base layer, so a control
+ *    without a class still matches; variants (.action, .danger) only change colour;
+ *  - one card (.panel), one badge (.badge and its tones).
+ */
+@import "tailwindcss";
+@source "../../app/templates";
+@source "../../app/static/js";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+}
+
+@layer base {
+  html { @apply scroll-smooth; }
+  body { @apply flex min-h-screen flex-col bg-slate-50 text-slate-800 antialiased; }
+  main { @apply flex-1; }
+  h1, h2, h3, h4, h5 { @apply font-semibold tracking-tight text-slate-900; }
+  h1 { @apply text-3xl font-bold; }
+  h2 { @apply text-xl; }
+  h3 { @apply text-base; }
+  p { @apply leading-relaxed; }
+  a { @apply text-indigo-700 underline-offset-2 hover:text-indigo-900 hover:underline; }
+  code { @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em] text-slate-700; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-indigo-500; }
+  ::selection { @apply bg-indigo-100; }
+
+  /* Every button: the secondary look. Variants below only recolour it. */
+  button, input[type="button"], input[type="submit"] {
+    @apply inline-flex cursor-pointer select-none items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold leading-5 text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white;
+  }
+  button[hidden] { display: none; }
+
+  /* Every text-like control. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), select, textarea {
+    @apply mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-2 focus:outline-offset-0 focus:outline-indigo-200 disabled:bg-slate-50 disabled:text-slate-500;
+  }
+  textarea { @apply min-h-24; }
+  input[type="checkbox"], input[type="radio"] { @apply size-4 shrink-0 cursor-pointer accent-indigo-600; }
+  label { @apply text-sm font-medium; }
+}
+
+/* With "Unread" on, a person you have read stays for a moment, then fades and closes their row (Inbox Tend). */
+.person-wrap { display: grid; grid-template-rows: 1fr; }
+.person-wrap > .person-row { min-height: 0; }
+.person-wrap.read-leaving { animation: person-row-fade 400ms linear forwards; pointer-events: none; }
+.person-wrap.read-collapsing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: grid-template-rows 300ms ease;
+}
+.person-wrap.read-collapsing > .person-row { overflow: hidden; padding-block: 0; }
+@keyframes person-row-fade { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .person-wrap.read-leaving { animation: none; opacity: 0; }
+  .person-wrap.read-collapsing { transition: none; }
+}
+
+@layer components {
+  /* Page frame */
+  .skip-link { @apply sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-white; }
+  .site-header { @apply sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur; }
+  .header-inner { @apply mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 sm:px-6 lg:px-8; }
+  .brand { @apply flex items-center gap-2.5 font-medium text-slate-900 no-underline hover:text-slate-900 hover:no-underline; }
+  .brand-mark { @apply grid size-9 place-items-center rounded-lg bg-indigo-600 text-xs font-bold text-white shadow-sm; }
+  .primary-nav { @apply order-3 -mx-1 flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:ml-auto sm:w-auto; }
+  .nav-link, .primary-nav button { @apply inline-flex items-center gap-2 whitespace-nowrap rounded-lg border-0 bg-transparent px-3 py-2 text-sm font-medium text-slate-600 no-underline shadow-none hover:bg-indigo-50 hover:text-indigo-800 hover:no-underline; }
+  .nav-link[aria-current="page"] { @apply bg-indigo-50 text-indigo-800; }
+  .nav-link i, .primary-nav button i { @apply text-[0.95em] text-slate-400; }
+  .nav-link[aria-current="page"] i { @apply text-indigo-500; }
+  .site-footer { @apply flex flex-wrap justify-between gap-2 border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-500 sm:px-6 lg:px-8; }
+  .page-shell { @apply mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8; }
+
+  /* Headings and intro */
+  .page-intro { @apply mb-8 flex flex-wrap items-end justify-between gap-6; }
+  .eyebrow { @apply mb-1 text-xs font-semibold uppercase tracking-widest text-indigo-600; }
+  .intro-copy { @apply mt-2 max-w-2xl text-slate-600; }
+  .section-hint, .panel-caption { @apply text-xs text-slate-500; }
+  .callout { @apply flex gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900; }
+
+  /* One card */
+  .panel { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm; }
+  .panel-heading { @apply mb-4 flex flex-wrap items-center justify-between gap-3; }
+  .panel-heading h3 { @apply flex items-center gap-2; }
+
+  /* Buttons: .action = the one main thing, .danger = destructive, the rest use the base look */
+  button.action, a.action { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-600 bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white no-underline shadow-sm hover:bg-indigo-700 hover:text-white hover:no-underline disabled:hover:bg-indigo-600; }
+  button.danger { @apply border-rose-300 text-rose-700 hover:bg-rose-50; }
+  .button-link { @apply flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 no-underline shadow-sm hover:bg-slate-50 hover:text-slate-900 hover:no-underline; }
+
+  /* One badge, with status tones */
+  .badge { @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600; }
+  .badge.tone-ok { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
+  .badge.tone-warn { @apply border-amber-200 bg-amber-50 text-amber-800; }
+  .badge.tone-bad { @apply border-rose-200 bg-rose-50 text-rose-800; }
+
+  /* SMS list (built by messages.js) */
+  .message-list { @apply divide-y divide-slate-100; }
+  .message-item { @apply min-w-0 py-3 first:pt-0 last:pb-0; }
+  .message-meta { @apply flex flex-wrap items-center gap-2 text-sm; }
+  .message-address { @apply font-semibold text-slate-900; }
+  .message-time { @apply ml-auto text-xs text-slate-500; }
+  .message-body { @apply mt-1 whitespace-pre-wrap break-words text-slate-700; }
+  .message-error { @apply mt-1 text-sm text-rose-700; }
+  button.message-reply { @apply px-2 py-1 text-xs; }
+
+  /* View switch (People / Messages) */
+  .view-tabs { @apply inline-flex gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm; }
+  .view-tabs button { @apply border-0 bg-transparent shadow-none; }
+  .view-tabs button[aria-pressed="true"] { @apply bg-indigo-50 text-indigo-800; }
+
+  /* People view: list on the left, the conversation on the right (stacked on small screens) */
+  .people-layout { @apply grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]; }
+  .day-label { @apply mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-slate-500 first:mt-0; }
+  .person-list { @apply -mx-2 grid; }
+  .person-row { @apply grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start justify-stretch gap-3 rounded-lg border-0 bg-transparent px-2 py-2.5 text-left font-normal shadow-none hover:bg-slate-50; }
+  .person-main { @apply grid min-w-0 gap-0.5; }
+  .person-snippet .fa-reply { @apply mr-1 text-xs text-slate-400; }
+
+  /* Avatars: a contact, a mobile number, or a service shown with its main topic */
+  .avatar { @apply inline-grid size-9 shrink-0 place-items-center rounded-full text-sm; }
+  .avatar-contact { @apply bg-indigo-100 text-indigo-700; }
+  .avatar-mobile { @apply bg-slate-100 text-slate-600; }
+  .avatar-service { @apply bg-amber-100 text-amber-700; }
+
+  /* Topic icons (keyword rules), coloured like Inbox Tend's */
+  .topics { @apply inline-flex shrink-0 items-center gap-1; }
+  .topic { @apply inline-grid size-5 shrink-0 place-items-center rounded-full border-0 p-0 text-[0.62rem] shadow-none; }
+  button.topic { @apply cursor-pointer hover:ring-2 hover:ring-current/30; }
+  .topic-chips { @apply flex flex-wrap gap-1.5; }
+  .topic-chip { @apply inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold shadow-none; }
+  .topic-chip[aria-pressed="true"] { @apply ring-2 ring-current/40; }
+  .topic-count { @apply rounded-full bg-white/70 px-1.5 text-[0.65rem]; }
+  [data-topic="code"] { @apply border-violet-200 bg-violet-100 text-violet-700; }
+  [data-topic="money"] { @apply border-emerald-200 bg-emerald-100 text-emerald-700; }
+  [data-topic="delivery"] { @apply border-orange-200 bg-orange-100 text-orange-700; }
+  [data-topic="travel"] { @apply border-sky-200 bg-sky-100 text-sky-700; }
+  [data-topic="promo"] { @apply border-pink-200 bg-pink-100 text-pink-700; }
+  [data-topic="carrier"] { @apply border-cyan-200 bg-cyan-100 text-cyan-700; }
+  [data-topic="security"] { @apply border-red-200 bg-red-100 text-red-700; }
+  [data-topic="health"] { @apply border-rose-200 bg-rose-100 text-rose-700; }
+  [data-topic="official"] { @apply border-stone-300 bg-stone-100 text-stone-700; }
+  [data-topic="meeting"] { @apply border-teal-200 bg-teal-100 text-teal-700; }
+
+  .fact { @apply inline-flex items-center gap-1; }
+  .fact .fa-fw { @apply text-slate-400; }
+  .search-box { @apply relative; }
+  .search-box > i { @apply pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400; }
+  .search-box input { @apply pl-9 sm:w-72; }
+  .empty-state { @apply flex items-center gap-2 py-4 text-slate-500; }
+  .badge .fa-fw { @apply -ml-0.5 mr-0.5 text-[0.7em]; }
+  .person-row[aria-current="true"] { @apply bg-indigo-50 hover:bg-indigo-50; }
+  .person-top { @apply flex min-w-0 items-center gap-2; }
+  .person-top .message-time { @apply ml-auto shrink-0; }
+  .person-top .topics + .message-time, .person-top .badge + .message-time { @apply ml-auto; }
+  .person-name { @apply truncate font-semibold text-slate-900; }
+  .person-number { @apply truncate text-xs text-slate-500; }
+  .person-snippet { @apply truncate text-sm text-slate-600; }
+  .person-history { @apply mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500; }
+  /* Unread, like Inbox Tend: bold with a dot, and an "unread/total" badge */
+  .person-row.unread .person-name, .message-item.unread .message-address { @apply font-bold; }
+  .person-row.unread .person-name::before, .message-item.unread .message-address::before { content: ""; @apply mr-2 inline-block size-2 rounded-full bg-indigo-600 align-middle; }
+  .badge.unread-badge { @apply border-indigo-600 bg-indigo-600 text-white; }
+  /* Inset, so the scrolling list (overflow) cannot clip it at the edges */
+  .bubble.bubble-unread { @apply bg-indigo-50 ring-2 ring-inset ring-indigo-400; }
+  .people-tools { @apply flex flex-wrap items-center gap-2; }
+  .people-tools button { @apply px-2.5 py-1 text-xs; }
+  .people-tools button[aria-pressed="true"] { @apply border-indigo-300 bg-indigo-50 text-indigo-800; }
+
+  /* Conversation bubbles: received on the left, sent on the right */
+  .bubbles { @apply flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1; }
+  .bubble { @apply max-w-[85%] rounded-2xl px-3.5 py-2; }
+  .bubble-received { @apply self-start rounded-bl-sm bg-slate-100 text-slate-800; }
+  .bubble-sent { @apply self-end rounded-br-sm bg-indigo-600 text-white; }
+  .bubble-sent .message-time { @apply text-indigo-100; }
+  .bubble-pending { @apply bg-indigo-100 text-indigo-900; }
+  .bubble-pending .message-time { @apply text-indigo-700; }
+  .bubble-body { @apply whitespace-pre-wrap break-words; }
+  .bubble .message-time { @apply mt-1 block text-[0.7rem]; }
+  .bubble-meta { @apply mt-1 flex items-center gap-2; }
+  .bubble-meta .message-time { @apply mt-0; }
+
+  /* Message toast (the Stimulus "toast" controller fills it) */
+  .toast { @apply fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white shadow-lg; }
+  .toast:empty { @apply hidden; }
+  .toast.error { @apply bg-rose-700; }
+
+  /* Dashboard */
+  a.button { @apply inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 no-underline shadow-sm hover:bg-slate-50 hover:text-slate-900 hover:no-underline; }
+  a.link { @apply font-semibold text-indigo-700 no-underline hover:underline; }
+  .stat-tiles { @apply mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5; }
+  .stat-tile { @apply block rounded-xl border border-slate-200 bg-white p-4 text-slate-900 no-underline shadow-sm; }
+  a.stat-tile:hover { @apply border-indigo-300 no-underline; }
+  .stat-label { @apply flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500; }
+  .stat-label .fa-fw { @apply text-indigo-500; }
+  .stat-value { @apply mt-1 text-3xl font-bold tabular-nums; }
+  .stat-note { @apply mt-1 text-xs text-slate-500; }
+  .dash-grid { @apply grid gap-6 lg:grid-cols-2; }
+  .dash-wide { @apply lg:col-span-2; }
+  .chart-box { @apply relative h-64; }
+  .chart-tall { @apply h-72; }
+  .chart-table { @apply mt-3 text-sm; }
+  .chart-table summary { @apply cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800; }
+  .chart-table > div { @apply mt-2 max-h-64 overflow-auto; }
+  .data-table { @apply w-full border-collapse text-left text-xs tabular-nums; }
+  .data-table th, .data-table td { @apply border-b border-slate-100 px-2 py-1; }
+  .data-table thead th { @apply sticky top-0 bg-white font-semibold text-slate-500; }
+  .data-table tbody th { @apply font-medium text-slate-700; }
+  .kind-list { @apply grid gap-1; }
+  .kind-row { @apply grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50; }
+  .kind-row > .fa-fw { @apply text-indigo-500; }
+  .kind-label { @apply truncate text-slate-700; }
+  .kind-value { @apply font-semibold tabular-nums text-slate-900; }
+  .kind-note { @apply w-20 text-right text-xs text-slate-500; }
+
+  /* Contacts */
+  .contacts-tools { @apply flex flex-wrap items-center justify-between gap-3; }
+  .sort-box { @apply inline-flex items-center gap-2 text-sm text-slate-500; }
+  .sort-box select { @apply w-auto; }
+  .contact-list { @apply divide-y divide-slate-100; }
+  .contact-row { @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 text-slate-800 no-underline hover:bg-slate-50 hover:no-underline md:grid-cols-[auto_16rem_minmax(0,1fr)_auto]; }
+  .contact-who { @apply grid min-w-0; }
+  .contact-name { @apply truncate font-semibold text-slate-900; }
+  .contact-number { @apply truncate text-xs text-slate-500; }
+  .contact-facts { @apply col-start-2 row-start-2 flex flex-wrap gap-x-3 text-xs text-slate-500 md:col-start-auto md:row-start-auto; }
+  .contact-facts .fa-fw { @apply text-slate-400; }
+  .contact-right { @apply col-start-3 row-span-2 flex items-center gap-2 md:col-start-auto md:row-span-1; }
+  .contact-go { @apply text-xs text-slate-300; }
+
+  /* Add to contacts dialog */
+  .contact-dialog { @apply m-auto w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-6 shadow-xl; }
+  .contact-dialog::backdrop { @apply bg-slate-900/40; }
+  .phone-contact-added .fa-fw, .phone-contact-updated .fa-fw { @apply text-emerald-600; }
+  .phone-contact-failed { @apply text-rose-700; }
+}
