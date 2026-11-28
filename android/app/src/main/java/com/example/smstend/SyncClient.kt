@@ -19,7 +19,7 @@ class SyncClient(private val settings: SyncSettings) {
 
     /** Returns how many messages the server added (duplicates are ignored server-side). */
     fun upload(messages: List<SmsMessageData>): Int {
-        if (messages.isEmpty()) return 0
+        if (messages.isEmpty() || !settings.uploadConsent) return 0   // nothing leaves the phone before the disclosure
         val payload = JSONArray().apply {
             messages.forEach { put(it.toJson(settings.deviceId)) }
         }
@@ -34,6 +34,9 @@ class SyncClient(private val settings: SyncSettings) {
             conn.outputStream.use { it.write(payload.toString().toByteArray()) }
 
             val code = conn.responseCode
+            if (settings.serverUrl == SyncSettings.DEMO_URL) {
+                if (code in 200..299) settings.demoVerified = true else if (code == 401 || code == 403) settings.demoVerified = false
+            }
             if (code !in 200..299) {
                 val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
                 throw IllegalStateException("HTTP $code $err")
@@ -90,6 +93,7 @@ class SyncClient(private val settings: SyncSettings) {
     }
 
     private fun post(path: String, json: String): String {
+        check(settings.uploadConsent) { "Upload disclosure not accepted yet" }
         val conn = URL("${settings.serverUrl}$path").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"

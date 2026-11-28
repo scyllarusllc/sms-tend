@@ -46,6 +46,37 @@ function icon(name) {
   return node;
 }
 
+// Links in SMS text, opened in a new tab. Built with text nodes and <a> elements only (never innerHTML): SMS is untrusted.
+// Finds http(s):// links and the scheme-less short links common in SMS ("dwz.cn/TkiHkFNj", "t.xfyun.cn/1XsQ23");
+// those need a common top-level domain, so "20758.18" or "e.g." stay text. A link stops at spaces and non-ASCII text.
+const BARE_TLDS = 'com|cn|net|org|io|co|me|cc|top|xyz|info|app|dev|gov|edu|us|uk|hk|tw|jp|kr|sg|ly|gl|gd|so|vip|shop|site|link|club|tv|ai|im|la|ws|in|de|fr|ca|au|ru|biz|mobi|tk|ml|ga|cf|online|store|tech|fun|wang|ink|ren|xin|tel|pro|asia';
+const LINK = new RegExp('(https?:\\/\\/[\\x21-\\x7e]+)|(?<![@\\w.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:' + BARE_TLDS + ')(?::\\d{2,5})?(?:\\/[\\x21-\\x7e]*)?)(?![\\w.-]*[a-z0-9])', 'gi');
+function linkify(text) {
+  const out = document.createDocumentFragment();
+  let at = 0;
+  for (const match of text.matchAll(LINK)) {
+    let url = match[0];
+    // Sentence punctuation after a link is not part of it; a ")" stays only when it closes a "(" inside the link.
+    for (;;) {
+      const last = url.slice(-1);
+      if (/[.,;:!?'"\]}>]/.test(last)) { url = url.slice(0, -1); continue; }
+      if (last === ')' && url.split('(').length < url.split(')').length) { url = url.slice(0, -1); continue; }
+      break;
+    }
+    if (!url) continue;
+    out.append(text.slice(at, match.index));
+    const a = el('a', url, 'sms-link');
+    a.href = match[1] ? url : 'http://' + url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer nofollow';
+    a.title = a.href + ' · opens in a new tab. Links in SMS can be scams: check before you sign in or pay.';
+    out.append(a);
+    at = match.index + url.length;
+  }
+  out.append(text.slice(at));
+  return out;
+}
+
 // What an SMS is about (keyword rules on the server, like Inbox Tend's topics): code -> {label, icon}.
 let TOPICS = {};
 const topicsReady = request('/api/topics').then(data => {

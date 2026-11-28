@@ -240,4 +240,7 @@
   .contact-dialog::backdrop { @apply bg-slate-900/40; }
   .phone-contact-added .fa-fw, .phone-contact-updated .fa-fw { @apply text-emerald-600; }
   .phone-contact-failed { @apply text-rose-700; }
+  /* Links inside SMS text (new tab) */
+  .sms-link { @apply break-all font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-700; }
+  .bubble-sent:not(.bubble-pending) .sms-link { @apply text-white decoration-white/60 hover:decoration-white; }
 }

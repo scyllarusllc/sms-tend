@@ -11,11 +11,23 @@ object SmsStore {
     private const val TAG = "SmsTend"
     private const val SAME_SMS_MILLIS = 60_000L
 
-    fun isDefault(context: Context) = Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+    /**
+     * Whether SMS Tend holds the SMS role. On Android 10+ the role is the source of truth: getDefaultSmsPackage() reads an
+     * older setting that can be out of step with it (seen on Android 16: role held, setting null).
+     */
+    fun isDefault(context: Context): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            context.getSystemService(android.app.role.RoleManager::class.java)?.isRoleHeld(android.app.role.RoleManager.ROLE_SMS) == true
+        } else {
+            Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+        }
 
-    /** Stores a received SMS (only the default SMS app gets SMS_DELIVER, and it must store it itself). */
+    /**
+     * Stores a received SMS. Only the default SMS app gets SMS_DELIVER and it alone stores the message, so this does not
+     * re-check the role: a wrong check here would lose the message for good.
+     */
     fun insertReceived(context: Context, address: String, body: String, date: Long, dateSent: Long, subId: Int): Uri? =
-        insert(context, Telephony.Sms.Inbox.CONTENT_URI, ContentValues().apply {
+        insert(context, Telephony.Sms.Inbox.CONTENT_URI, checkRole = false, values = ContentValues().apply {
             put(Telephony.Sms.ADDRESS, address)
             put(Telephony.Sms.BODY, body)
             put(Telephony.Sms.DATE, date)
@@ -36,8 +48,8 @@ object SmsStore {
             if (failed) put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_FAILED)
         })
 
-    private fun insert(context: Context, uri: Uri, values: ContentValues): Uri? {
-        if (!isDefault(context)) return null
+    private fun insert(context: Context, uri: Uri, values: ContentValues, checkRole: Boolean = true): Uri? {
+        if (checkRole && !isDefault(context)) return null
         return try { context.contentResolver.insert(uri, values) } catch (e: Exception) {
             Log.w(TAG, "Could not store SMS: ${e.message}"); null
         }

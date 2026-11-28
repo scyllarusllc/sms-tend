@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KEYS = ('SMS_TEND_ORIGIN', 'SMS_TEND_ADMIN_EMAIL', 'SMS_TEND_ADMIN_PASSWORD_HASH',
         'SMS_TEND_GOOGLE_CLIENT_ID', 'SMS_TEND_GOOGLE_CLIENT_SECRET', 'SMS_TEND_DB',
-        'SMS_TEND_DEVICE_TOKEN')
+        'SMS_TEND_DEVICE_TOKEN', 'SMS_TEND_GOOGLE_EMAILS')
 
 
 def read_config(path: Path = ROOT / '.env') -> dict[str, str]:
@@ -33,4 +33,7 @@ GOOGLE_CLIENT_ID = CONFIG.get('SMS_TEND_GOOGLE_CLIENT_ID', '')
 GOOGLE_CLIENT_SECRET = CONFIG.get('SMS_TEND_GOOGLE_CLIENT_SECRET', '')
 # Phones (Android app, iOS app, Shortcuts) send this as `Authorization: Bearer <token>`.
 DEVICE_TOKEN = CONFIG.get('SMS_TEND_DEVICE_TOKEN', '')
-GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and ADMIN_EMAIL)
+# Google addresses that may sign in with Google: the admin email, plus any extra comma-separated addresses (for example
+# a demo site whose password login belongs to a reviewer account, while its owner signs in with Google).
+GOOGLE_EMAILS = frozenset(e.strip().lower() for e in [ADMIN_EMAIL, *CONFIG.get('SMS_TEND_GOOGLE_EMAILS', '').split(',')] if e.strip())
+GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_EMAILS)

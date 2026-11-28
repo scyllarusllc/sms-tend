@@ -66,7 +66,8 @@ class MainActivity : Activity() {
         fitSystemBars(root)
         setContentView(root)
         showPage()
-        if (!hasSmsPermissions()) requestPermissions(PERMISSIONS, REQUEST_PERMISSIONS)
+        // Google Play: SMS permissions only once SMS Tend is the default SMS app (the role brings them with it).
+        if (SmsStore.isDefault(this)) askMissing()
         ReadSyncJob.schedule(this)
         SyncService.apply(this)
     }
@@ -85,6 +86,8 @@ class MainActivity : Activity() {
             selected == 0 && list != null -> loadConversations()   // keep the scroll position
             selected != 1 -> showPage()                            // Sync keeps what you are typing
         }
+        val wasPro = Pro.isActive(this)
+        Pro.refresh(this) { active -> if (active != wasPro) main.post { showPage() } }
     }
 
     override fun onPause() {
@@ -120,18 +123,20 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ Messages
     private fun messagesPage() {
         subtitle = header(content, "Messages", "Read and reply on this phone.")
+        if (!SmsStore.isDefault(this)) {   // SMS Tend reads and sends SMS only as the default SMS app
+            val c = card(content)
+            c.addView(text("Make SMS Tend your SMS app", 18f, true))
+            c.add(text("SMS Tend works as your default SMS app: it receives, stores and sends your messages and keeps your website in step. " +
+                "You can switch back to your previous app at any time on the Phone tab.", 14f, false, MUTED), 8)
+            c.add(button("Make default SMS app", true) { DefaultSmsApp.request(this) }, 14)
+            return
+        }
         if (!hasSmsPermissions()) {
             val c = card(content)
             c.addView(text("Allow SMS access", 18f, true))
-            c.add(text("SMS Tend needs to read and send SMS to show your conversations and keep the website up to date.", 14f, false, MUTED), 8)
-            c.add(button("Allow", true) { requestPermissions(PERMISSIONS, REQUEST_PERMISSIONS) }, 14)
+            c.add(text("Android did not give SMS Tend the SMS permissions that come with being the default SMS app.", 14f, false, MUTED), 8)
+            c.add(button("Allow", true) { askMissing() }, 14)
             return
-        }
-        if (!SmsStore.isDefault(this)) {
-            val c = card(content)
-            c.addView(text("Not your default SMS app", 18f, true))
-            c.add(text("Make SMS Tend the default to store new SMS here and mark them read when you read them on the website.", 14f, false, MUTED), 8)
-            c.add(button("Make default SMS app", true) { DefaultSmsApp.request(this) }, 14)
         }
         val search = input("Search or type a number", query, InputType.TYPE_CLASS_TEXT)
         content.add(search, 20)
@@ -319,26 +324,74 @@ class MainActivity : Activity() {
         val site = card(content)
         site.addView(text("01  ·  Website", 18f, true))
         site.add(text("Where this phone uploads. The token is SMS_TEND_DEVICE_TOKEN from the website's .env file.", 14f, false, MUTED), 8)
-        val url = labeledInput(site, "Website URL", settings.serverUrl, "http://192.168.1.10:8120", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        val url = labeledInput(site, "Website URL", settings.serverUrl, "https://sms.example.com", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         val token = labeledInput(site, "Sync token", settings.token, "Paste the device token", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         fun save() { settings.serverUrl = url.text.toString(); settings.token = token.text.toString() }
-        site.add(button("Save", false) { save(); syncStatus?.text = "Saved."; SyncService.apply(this) }, 16)
-        site.add(button("Sync all SMS", true) { save(); syncAll() }, 10)
+        // Release builds talk to the website over https only (Google Play data safety: encrypted in transit).
+        fun httpsProblem(): String? = settings.serverUrl.let { u ->
+            when {
+                u.isEmpty() -> "Enter your website address, starting with https://"
+                !BuildConfig.DEBUG && !u.startsWith("https://") -> "Use an https:// address: SMS Tend sends messages encrypted only."
+                else -> null
+            }
+        }
+        site.add(button("Save", false) {
+            save()
+            httpsProblem()?.let { syncStatus?.text = it } ?: withUploadConsent { syncStatus?.text = "Saved."; SyncService.apply(this) }
+        }, 16)
+        site.add(button("Sync all SMS", true) { save(); httpsProblem()?.let { syncStatus?.text = it } ?: withUploadConsent { syncAll() } }, 10)
         syncStatus = text("", 13f, true, MINT).also { site.add(it, 12) }
 
+        val pro = Pro.isActive(this)
         val live = card(content)
-        live.addView(text("02  ·  Live sync", 18f, true))
-        toggle(live, "Live sync", "Reads, new and sent messages reach the website within seconds.", settings.liveSync) { on ->
+        val title = row()
+        title.addView(text("02  ·  Live sync", 18f, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        title.addView(pill(if (pro) "Pro" else "Pro", pro))
+        live.addView(title)
+        toggle(live, "Live sync", "Reads, new and sent messages reach the website within seconds.", settings.liveSync && pro, pro) { on ->
             save(); settings.liveSync = on; serviceChanged()
         }
-        toggle(live, "Send website replies", "This phone checks the website every 5 seconds and sends what you write there with its SIM.", settings.sendReplies) { on ->
+        toggle(live, "Send website replies", "This phone checks the website every 5 seconds and sends what you write there with its SIM.", settings.sendReplies && pro, pro) { on ->
             save(); settings.sendReplies = on; serviceChanged()
         }
         live.add(text("A quiet notification shows while it runs. Every 15 minutes a fallback check runs too, and both start again after a restart.", 13f, false, MUTED), 14)
+        proCard(pro)
         serviceChanged(false)
     }
 
-    private fun toggle(parent: LinearLayout, title: String, description: String, on: Boolean, change: (Boolean) -> Unit) {
+    /** SMS Tend Pro: what it adds, the price from Google Play, and subscribe / manage. */
+    private fun proCard(pro: Boolean) {
+        val c = card(content)
+        c.addView(text(if (pro) "SMS Tend Pro is on" else "SMS Tend Pro", 18f, true))
+        c.add(text("• Live sync: reads, arrivals and sends reach your website in seconds\n" +
+            "• Replies you write on the website, sent by this phone\n" +
+            "• Messages you read on the website marked read here\n" +
+            "• Names you save on the website added to your contacts", 14f, false, MUTED), 8)
+        if (pro) {
+            val paid = !BuildConfig.DEBUG && !settings.demoVerified
+            c.add(text(when {
+                BuildConfig.DEBUG -> "Included in this development build."
+                settings.demoVerified -> "Included while syncing with the demo website (smstend.com)."
+                else -> "Thank you for supporting SMS Tend."
+            }, 13f, true, MINT), 12)
+            if (paid) c.add(button("Manage subscription", false) { Pro.manage(this) }, 12)
+            return
+        }
+        c.add(text("Free: the SMS app, Sync all SMS, and new messages forwarded to your website.", 13f, false, MUTED), 10)
+        val price = text("Loading the price from Google Play…", 13f, true, MINT).also { c.add(it, 12) }
+        val buy = button("Start free trial", true) {}.also { c.add(it, 12); it.isEnabled = false; it.alpha = 0.5f }
+        Pro.loadProduct(this) { details ->
+            main.post {
+                if (details == null) { price.text = "Pro is not available here yet (it needs the Google Play version of SMS Tend)."; return@post }
+                price.text = Pro.describe(details) ?: "US$1.99 a month"
+                buy.isEnabled = true; buy.alpha = 1f
+                buy.setOnClickListener { if (!Pro.buy(this, details)) android.widget.Toast.makeText(this, "Google Play could not start the purchase.", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
+        c.add(text("Monthly subscription through Google Play. Cancel at any time in Google Play; you will not be charged if you cancel during the trial.", 12f, false, MUTED), 10)
+    }
+
+    private fun toggle(parent: LinearLayout, title: String, description: String, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
         val line = row()
         val words = column()
         words.addView(text(title, 16f, true))
@@ -349,17 +402,21 @@ class MainActivity : Activity() {
             contentDescription = title
             thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(MINT, MUTED))
             trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0x8034D399.toInt(), LINE))
+            isEnabled = enabled
             setOnCheckedChangeListener { _, checked -> change(checked) }
         }
+        if (!enabled) { line.alpha = 0.55f; words.add(text("Pro", 11f, true, MINT), 4) }
         line.addView(switch, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)).apply { marginStart = dp(12) })
-        line.setOnClickListener { switch.toggle() }
+        line.setOnClickListener { if (enabled) switch.toggle() }
         parent.add(line, 16)
     }
 
     private fun serviceChanged(apply: Boolean = true) {
         if (apply) { ReadSyncJob.schedule(this); SyncService.apply(this) }
         syncStatus?.text = when {
+            !SmsStore.isDefault(this) -> "Make SMS Tend your default SMS app first (Messages tab)."
             !hasSmsPermissions() -> "Allow SMS access on the Phone tab first."
+            !Pro.isActive(this) -> "Free: Sync all SMS, and new messages are forwarded. Live sync and replies are Pro."
             settings.token.isEmpty() -> "Paste the sync token to start."
             settings.liveSync && settings.sendReplies -> "Live sync and replies on."
             settings.liveSync -> "Live sync on."
@@ -368,9 +425,34 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Google Play's prominent disclosure for SMS data: before anything is uploaded, say in plain words what leaves the
+     * phone and where it goes, and go on only if the user agrees. Asked once; "Not now" uploads nothing.
+     */
+    private fun withUploadConsent(then: () -> Unit) {
+        if (settings.uploadConsent) { then(); return }
+        val host = Uri.parse(settings.serverUrl).host ?: settings.serverUrl
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Send your messages to $host?")
+            .setMessage("SMS Tend uploads your text messages (sender or recipient number, message text, time, read state) " +
+                "and the contact names on this phone to the website you entered, $host, so you can read and answer them there.\n\n" +
+                "Nothing is sent anywhere else: SMS Tend has no server of its own, no ads and no analytics. " +
+                "With Pro it also sends replies you write on that website from this phone.\n\n" +
+                "You can stop at any time by clearing the website address or turning off sync.")
+            .setPositiveButton("Agree and upload") { _, _ ->
+                settings.uploadConsent = true
+                SyncService.apply(this)   // live sync waits for this answer
+                then()
+            }
+            .setNegativeButton("Not now") { _, _ -> syncStatus?.text = "Nothing was uploaded." }
+            .show()
+    }
+
     private fun syncAll() {
-        if (!hasSmsPermissions()) { requestPermissions(PERMISSIONS, REQUEST_PERMISSIONS); return }
+        if (!SmsStore.isDefault(this)) { syncStatus?.text = "Make SMS Tend your default SMS app first (Messages tab)."; return }
+        if (!hasSmsPermissions()) { askMissing(); return }
         syncStatus?.text = "Syncing…"
+        val wasPro = Pro.isActive(this)
         Thread {
             val text = try {
                 val messages = SmsReader.readAll(this)
@@ -379,7 +461,10 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 "Sync failed: ${e.message ?: e.javaClass.simpleName}"
             }
-            main.post { syncStatus?.text = text }
+            main.post {
+                if (Pro.isActive(this) != wasPro) { SyncService.apply(this); showPage() }
+                syncStatus?.text = text
+            }
         }.start()
     }
 
@@ -401,7 +486,7 @@ class MainActivity : Activity() {
         permissionLine(p, "Contacts", granted(Manifest.permission.READ_CONTACTS), "names instead of numbers")
         permissionLine(p, "Add contacts", granted(Manifest.permission.WRITE_CONTACTS), "names you save on the website")
         if (Build.VERSION.SDK_INT >= 33) permissionLine(p, "Notifications", granted(Manifest.permission.POST_NOTIFICATIONS), "new messages and live sync")
-        if (PERMISSIONS.any { !granted(it) }) p.add(button("Allow permissions", true) { requestPermissions(PERMISSIONS, REQUEST_PERMISSIONS) }, 16)
+        if (isDefault && PERMISSIONS.any { !granted(it) }) p.add(button("Allow permissions", true) { askMissing() }, 16)
         p.add(button("SMS Tend app settings", false) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }, 10)
@@ -424,6 +509,12 @@ class MainActivity : Activity() {
 
     private fun hasSmsPermissions() = REQUIRED.all(::granted)
 
+    /** Asks for what is still missing. Only called while SMS Tend is the default SMS app (Google Play's SMS policy). */
+    private fun askMissing() {
+        val missing = PERMISSIONS.filter { !granted(it) }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
+    }
+
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
         if (code == REQUEST_PERMISSIONS) { SyncService.apply(this); showPage() }
@@ -431,7 +522,10 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == DefaultSmsApp.REQUEST) showPage()
+        if (requestCode == DefaultSmsApp.REQUEST) {
+            if (SmsStore.isDefault(this)) { askMissing(); SyncService.apply(this) }   // contacts and notifications, now that it is the SMS app
+            showPage()
+        }
     }
 
     companion object {

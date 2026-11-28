@@ -1,0 +1,1 @@
+First release: messaging app with live sync to your own SMS Tend website, replies from the website, unread sync both ways, topics and contact names.

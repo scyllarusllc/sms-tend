@@ -435,10 +435,11 @@ def google_callback(request: Request, code: str = '', state: str = '', db=Depend
             profile = json.load(reply)
     except (URLError, OSError, ValueError, TypeError):
         return _login_error(response)
-    # Only the administrator's verified Google address may sign in.
-    if profile.get('email_verified') is not True or str(profile.get('email', '')).lower() != config.ADMIN_EMAIL:
+    # Only a verified Google address on the list (the administrator, SMS_TEND_GOOGLE_EMAILS) may sign in.
+    email = str(profile.get('email', '')).lower()
+    if profile.get('email_verified') is not True or email not in config.GOOGLE_EMAILS:
         return _login_error(response, 'google-denied')
-    auth.start_session(db, request, response, config.ADMIN_EMAIL)
+    auth.start_session(db, request, response, email)
     response.headers['location'] = auth.safe_next(destination)
     response.delete_cookie(auth.GOOGLE_STATE_COOKIE, path='/')
     return response

@@ -1,6 +1,14 @@
 # android
 
-Kotlin Android app (no third-party libraries) that reads SMS and uploads them to the website.
+Kotlin Android app that reads SMS and uploads them to the website. Its only library is Google Play Billing (SMS Tend Pro).
+
+- **Package**: release builds are `com.smstend.app` (registered on Google Play); debug builds keep `com.example.smstend`,
+  so a development install keeps its role and settings. Version: CalVer `2026.11.27` / `26112701` in `app/build.gradle.kts`.
+- **Google Play**: listing, graphics, screenshots, policy answers and the blocker list are in [`marketing/`](marketing/README.md).
+- **SMS Tend Pro** (US$1.99/month, 7-day trial, `Pro.kt`): live sync, website replies, website reads on the phone and
+  names to contacts. Free: the SMS app, Sync all SMS, new SMS forwarded. Debug builds count as Pro.
+- **Default SMS app first** (Google Play's SMS policy): the app asks for the SMS role before any SMS use; the role brings
+  the SMS permissions. Without it the app does not read, send or forward SMS.
 
 The UI follows ADB Ease (`~/github/adb-ease`): midnight surfaces (`#0A0F1D`, cards `#161E31` with a thin `#24324F`
 line), a mint accent (`#34D399`), large headers, 24dp rounded cards, 48dp touch targets and a bottom pill navigation
@@ -40,7 +48,7 @@ Or open the `android` folder in Android Studio.
    - emulator: `http://10.0.2.2:8120` (the default)
    - real phone on the same Wi-Fi: `http://<computer LAN IP>:8120`
 3. Allow the SMS permissions, tap **Sync all SMS**.
-4. New SMS are forwarded automatically by `SmsReceiver`.
+4. New SMS are stored, notified and forwarded by `SmsDeliverReceiver` (SMS Tend must be the default SMS app).
 5. **Live sync** (on by default): `SyncService` runs as a foreground service (a quiet notification shows it) and
    watches the phone's SMS store. When you read, receive or send an SMS on the phone, it compares the newest 300
    messages with what it uploaded last and sends only what changed, within a few seconds. `ReadSyncJob` does the same
@@ -87,7 +95,6 @@ adb emu sms send 5550100 "hello from the emulator"
 - `ReadSync.kt` – uploads what changed (reads, new and sent messages); applies website reads to the phone
 - `SyncService.kt` – live sync and website replies; `ReadSyncJob.kt` – 15-minute fallback; `BootReceiver.kt`
 - `SmsSender.kt` – sends an SMS, stores it, reports website replies (`/api/outbox/claim`, `/api/outbox/{id}/result`)
-- `SmsReceiver.kt` – forwards incoming SMS (`SMS_RECEIVED`) while another app is the default
 - `SmsDeliverReceiver.kt` – default SMS app: stores, notifies and forwards (`SMS_DELIVER`); `MmsReceiver` (not supported)
 - `HeadlessSmsSendService.kt` – "respond via message" from the call screen; `Notifier.kt` – notifications
 - `ContactNames.kt` – contact name for a number (only with `READ_CONTACTS`; falls back to matching the last digits, since

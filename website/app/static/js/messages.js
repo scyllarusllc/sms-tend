@@ -239,14 +239,14 @@ async function loadConversation() {
     meta.append(timeEl(m.timestamp, ' · ' + m.deviceId));
     const topics = m.type === 'sent' ? null : topicIcons(m.topics, pickTopic);
     if (topics) meta.append(topics);
-    item.append(el('p', m.body, 'bubble-body'), meta);
+    item.append(withLinks('p', m.body, 'bubble-body'), meta);
     return item;
   });
   for (const r of data.replies) {   // Replies still on their way (or failed) sit at the end.
     const item = el('li', undefined, 'bubble bubble-sent bubble-pending');
     const meta = el('div', undefined, 'bubble-meta');
     meta.append(statusBadge(r.status), timeEl(r.updatedAt));
-    item.append(el('p', r.body, 'bubble-body'), meta);
+    item.append(withLinks('p', r.body, 'bubble-body'), meta);
     if (r.error) item.append(el('p', r.error, 'message-error'));
     items.push(item);
   }
@@ -288,7 +288,7 @@ function messageRow(m) {
     reply.addEventListener('click', () => openReply(m.address, document.getElementById('messages-reply'), true));
     meta.append(reply);
   }
-  item.append(meta, el('p', m.body, 'message-body'));
+  item.append(meta, withLinks('p', m.body, 'message-body'));
   return item;
 }
 
@@ -412,7 +412,7 @@ function outboxRow(r) {
     });
     meta.append(cancel);
   }
-  item.append(meta, el('p', r.body, 'message-body'));
+  item.append(meta, withLinks('p', r.body, 'message-body'));
   if (r.error) item.append(el('p', r.error, 'message-error'));
   return item;
 }
@@ -503,3 +503,10 @@ document.getElementById('contact-remove').addEventListener('click', async () => 
     await contactChanged('Name removed.');
   } catch (error) { notify(error.message, true); }
 });
+
+// SMS text with its links clickable (see linkify in common.js).
+function withLinks(tag, text, cls) {
+  const node = el(tag, undefined, cls);
+  node.append(linkify(text));
+  return node;
+}

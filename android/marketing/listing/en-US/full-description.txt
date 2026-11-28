@@ -1,0 +1,39 @@
+SMS Tend is a messaging app that keeps your text messages in step with a website you run yourself. Read, search and answer your SMS from any computer, while your phone stays the one that sends and receives them.
+
+YOUR MESSAGES, YOUR SERVER
+SMS Tend has no cloud of its own. You set up the SMS Tend website (it runs on your own computer or server), paste its address and a sync token into the app, and your phone talks only to that website. No account with us, no ads, no tracking.
+
+A COMPLETE SMS APP ON YOUR PHONE
+• Conversations, unread counts, search and a reply box
+• New message notifications, quick reply from the call screen
+• Unread filter with "Mark all read", and long-press to mark read or unread
+
+READ AND REPLY FROM YOUR COMPUTER
+• New messages appear on your website within seconds
+• Read a conversation on the website and it is marked read on your phone too (Pro)
+• Write a reply on the website: your phone sends it with its own SIM and reports whether it went out (Pro)
+• Messages you read, receive or send on the phone reach the website within seconds (Pro)
+
+ORGANISED FOR YOU
+• People view: one row per person, newest first, like a chat app
+• Topic icons for verification codes, banking, deliveries, travel, promotions and more
+• Dashboard with charts: messages per day, busiest hours, who texts you most
+• Add a name to a number on the website and SMS Tend adds it to your phone's contacts (Pro; it never changes contacts you already have)
+
+FREE AND PRO
+Free: the full SMS app on your phone, "Sync all SMS" to your website, and every new message forwarded to your website as it arrives, plus the website's search, topics and charts.
+SMS Tend Pro (US$1.99 a month through Google Play, 7-day free trial, cancel any time) adds live sync of reads and sent messages, replies written on the website and sent by your phone, website reads marked read on the phone, and names from the website added to your contacts.
+
+HOW IT WORKS
+SMS Tend must be your default SMS app: it stores incoming messages, shows notifications and sends your replies. A quiet notification shows while live sync is running. You can switch back to your previous messaging app at any time from the Phone tab.
+
+GOOD TO KNOW
+• Requires the SMS Tend website, which you host yourself
+• Picture and group messages (MMS) are not supported yet
+• Use an https address for your website so messages travel encrypted
+
+PERMISSIONS
+• SMS (as your default SMS app): read, receive, send and store your text messages
+• Contacts (optional): show names instead of numbers, and add names you save on the website
+• Notifications (optional): new messages and the live sync notification
+• Internet: talk to your own website

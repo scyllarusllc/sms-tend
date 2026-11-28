@@ -116,7 +116,8 @@ class SyncService : Service() {
 
         fun wanted(context: Context): Boolean {
             val s = SyncSettings(context)
-            return (s.liveSync || s.sendReplies) && s.token.isNotEmpty() &&
+            // Pro only, and only while SMS Tend is the default SMS app (Google Play's SMS policy).
+            return (s.liveSync || s.sendReplies) && s.token.isNotEmpty() && s.uploadConsent && Pro.isActive(context) && SmsStore.isDefault(context) &&
                 context.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
         }
 

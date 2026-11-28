@@ -33,7 +33,7 @@ object PhoneContacts {
     @Synchronized
     fun sync(context: Context): Int {
         val settings = SyncSettings(context)
-        if (settings.token.isEmpty() || !allowed(context)) return 0
+        if (settings.token.isEmpty() || !settings.uploadConsent || !allowed(context) || !Pro.isActive(context)) return 0   // Pro feature
         val prefs = context.getSharedPreferences("contacts", Context.MODE_PRIVATE)
         val mine = try { JSONObject(prefs.getString("created", "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
         var since = prefs.getLong("since", 0)

@@ -8,12 +8,32 @@ class SyncSettings(context: Context) {
     private val prefs = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
     var serverUrl: String
-        get() = prefs.getString("serverUrl", "http://127.0.0.1:8120") ?: ""
-        set(value) = prefs.edit().putString("serverUrl", value.trim().trimEnd('/')).apply()
+        // Debug: the development website through `adb reverse`. Release: empty until you enter your https address.
+        get() = prefs.getString("serverUrl", if (BuildConfig.DEBUG) "http://127.0.0.1:8120" else "") ?: ""
+        set(value) {
+            val v = value.trim().trimEnd('/')
+            if (v != serverUrl) prefs.edit().putBoolean("demoVerified", false).apply()
+            prefs.edit().putString("serverUrl", v).apply()
+        }
 
     var token: String
         get() = prefs.getString("token", "") ?: ""
-        set(value) = prefs.edit().putString("token", value.trim()).apply()
+        set(value) {
+            if (value.trim() != token) prefs.edit().putBoolean("demoVerified", false).apply()
+            prefs.edit().putString("token", value.trim()).apply()
+        }
+
+    /** True once the demo website ([DEMO_URL]) accepted this token. Google Play's reviewers cannot buy subscriptions, so
+     *  the public demo site unlocks Pro; a self-hosted website never does. Reset whenever the address or token changes. */
+    var demoVerified: Boolean
+        get() = serverUrl == DEMO_URL && prefs.getBoolean("demoVerified", false)
+        set(value) = prefs.edit().putBoolean("demoVerified", value).apply()
+
+    /** The user agreed to the upload disclosure (MainActivity.withUploadConsent). Nothing leaves the phone before that:
+     *  Google Play's prominent disclosure rule for SMS data. */
+    var uploadConsent: Boolean
+        get() = prefs.getBoolean("uploadConsent", false)
+        set(value) = prefs.edit().putBoolean("uploadConsent", value).apply()
 
     /** Whether this phone sends the replies written on the website (SyncService). */
     var sendReplies: Boolean
@@ -24,6 +44,10 @@ class SyncSettings(context: Context) {
     var liveSync: Boolean
         get() = prefs.getBoolean("liveSync", true)
         set(value) = prefs.edit().putBoolean("liveSync", value).apply()
+
+    companion object {
+        const val DEMO_URL = "https://smstend.com"
+    }
 
     val deviceId: String
         get() = "${Build.MANUFACTURER} ${Build.MODEL}"

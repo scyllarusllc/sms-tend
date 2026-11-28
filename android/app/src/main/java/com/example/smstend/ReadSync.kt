@@ -18,8 +18,9 @@ object ReadSync {
     private const val TAG = "SmsTend"
     private const val WINDOW = 300   // newest messages compared each time
 
-    private fun ready(context: Context, settings: SyncSettings) = settings.token.isNotEmpty() &&
-        context.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+    // SMS is used only while SMS Tend is the default SMS app (Google Play's SMS policy); live sync is Pro.
+    private fun ready(context: Context, settings: SyncSettings) = settings.token.isNotEmpty() && settings.uploadConsent &&
+        Pro.isActive(context) && SmsStore.isDefault(context) && context.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
     @Synchronized
     fun run(context: Context): Int {

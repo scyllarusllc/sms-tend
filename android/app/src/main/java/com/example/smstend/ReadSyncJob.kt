@@ -14,6 +14,7 @@ class ReadSyncJob : JobService() {
         Thread {
             var retry = false
             try {
+                Pro.refresh(this)   // the subscription can end or renew while the app is closed
                 ReadSync.applyWebReads(this)
                 PhoneContacts.sync(this)
                 ReadSync.run(this)

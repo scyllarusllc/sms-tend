@@ -22,14 +22,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- usesCleartextTraffic lets the app reach the website over plain http on your LAN
-         during development. Use https and remove it for real use. -->
+    <!-- Release builds use https only; src/debug/AndroidManifest.xml allows plain http for development. -->
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.SmsTend"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
 
         <!-- The app: Messages, Sync and Phone tabs. -->
         <activity
@@ -89,17 +88,7 @@
             </intent-filter>
         </service>
 
-        <!-- Any app: forwards each new SMS (skipped while SMS Tend is the default, see SmsDeliverReceiver). -->
-        <receiver
-            android:name=".SmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Default SMS app only: stores, notifies and forwards each new SMS. -->
+        <!-- Stores, notifies and forwards each new SMS (SMS Tend only gets SMS while it is the default SMS app). -->
         <receiver
             android:name=".SmsDeliverReceiver"
             android:exported="true"
