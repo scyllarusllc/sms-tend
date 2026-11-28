@@ -3,7 +3,7 @@
 Kotlin Android app that reads SMS and uploads them to the website. Its only library is Google Play Billing (SMS Tend Pro).
 
 - **Package**: release builds are `com.smstend.app` (registered on Google Play); debug builds keep `com.example.smstend`,
-  so a development install keeps its role and settings. Version: CalVer `2026.11.27` / `26112701` in `app/build.gradle.kts`.
+  so a development install keeps its role and settings. Version: CalVer `2026.11.28` / `26112802` in `app/build.gradle.kts`.
 - **Google Play**: listing, graphics, screenshots, policy answers and the blocker list are in [`marketing/`](marketing/README.md).
 - **SMS Tend Pro** (US$1.99/month, 7-day trial, `Pro.kt`): live sync, website replies, website reads on the phone and
   names to contacts. Free: the SMS app, Sync all SMS, new SMS forwarded. Debug builds count as Pro.

@@ -88,6 +88,14 @@
 
   /* One card */
   .panel { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm; }
+  /* Home page screenshots */
+  .screens { @apply mt-12; }
+  .screens-heading { @apply text-xl font-semibold text-slate-900; }
+  .screens-grid { @apply mt-5 grid gap-6 lg:grid-cols-3 lg:items-start; }
+  .screen-wide { @apply lg:col-span-2; }
+  .screen img { @apply block h-auto w-full rounded-2xl border border-slate-200 bg-white shadow-sm; }
+  .screen-phone { @apply mx-auto w-full max-w-72 lg:col-start-3 lg:row-span-2 lg:row-start-1; }
+  .screen figcaption { @apply mt-2 text-sm text-slate-600; }
   .panel-heading { @apply mb-4 flex flex-wrap items-center justify-between gap-3; }
   .panel-heading h3 { @apply flex items-center gap-2; }
 

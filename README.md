@@ -1,40 +1,49 @@
 # SMS Tend
 
-Sync SMS messages from your phone to a website you run yourself, so you can read them in any browser.
+Your phone's text messages on a website you run yourself: read, search and answer your SMS from any computer, while the
+phone stays the one that sends and receives them. No cloud of ours, no account with us, no ads, no analytics.
 
-```
-sms-tend/
-├── android/   Kotlin app: reads SMS on the phone and uploads them
-├── ios/       SwiftUI app: shows synced messages; forwards SMS through a Shortcuts automation
-└── website/   FastAPI site: API that receives messages + a signed-in page that lists them
-```
+- **Website** ([`website/`](website/README.md)): FastAPI + SQLite. A dashboard with charts, a people view with
+  conversations, unread state, topic icons, contacts, and replies that your phone sends.
+- **Android app** ([`android/`](android/README.md)): a complete default SMS app that keeps the website in sync.
+  Published by Scyllarus LLC on Google Play as `com.smstend.app` (first release in review, November 2026).
+- **iOS app** ([`ios/`](ios/README.md)): reads the website; iPhones forward new SMS through a Shortcuts automation,
+  because iOS gives apps no access to SMS.
+
+Try the demo website at **https://smstend.com**: made-up messages only.
+
+![Messages on the website: people list with unread badges and topic chips, and a conversation with a reply box](website/marketing/screenshots/desktop-5-conversation.png)
+
+![Dashboard: totals and charts of messages per day, busiest hours and who texts you most](website/app/static/img/screen-dashboard.webp)
+
+On a phone:
+
+| Dashboard | Messages | Conversation |
+|---|---|---|
+| ![Dashboard](website/marketing/screenshots/mobile-3-dashboard.png) | ![Messages](website/marketing/screenshots/mobile-4-messages.png) | ![Conversation](website/marketing/screenshots/mobile-5-conversation.png) |
 
 ## How it works
 
 ```
-Android phone ──POST /api/messages──▶ website ◀──GET /api/messages── browser / iOS app
-iPhone (Shortcuts automation) ──POST──┘
+Android phone (default SMS app) ──POST /api/messages──▶ website (your server, HTTPS) ◀── browser / iOS app
+          ▲                                                   │
+          └──────── replies, read marks, saved contacts ──────┘
+iPhone (Shortcuts automation) ──POST /api/messages──▶ website
 ```
 
-1. **website** stores messages in SQLite (`website/data/sms-tend.sqlite3`) and, after you sign in, shows a
-   **Dashboard** (summaries and Chart.js charts), **Messages** (people, conversations, replies) and **Contacts**.
-   Messages get topic icons (codes, money, deliveries, promotions, …) from keyword rules. Phones authenticate with `Authorization: Bearer <SMS_TEND_DEVICE_TOKEN>`.
-2. **android** asks for `READ_SMS` and `RECEIVE_SMS`. "Sync all SMS" uploads the inbox; a `BroadcastReceiver`
-   forwards each new SMS as it arrives, and live sync (a foreground service watching the SMS store) uploads reads and
-   sends within seconds. It can also be the phone's **default SMS app**, with its own inbox screens: then what you read
-   on the website is marked read on the phone too. Picture messages (MMS) are not supported.
-3. **People**: the website groups messages by person (like Inbox Tend's People view) and shows each conversation as
-   chat bubbles. With the contacts permission, the Android app also sends contact names. Unread messages are marked
-   (from the phone's READ flag, in both directions when SMS Tend is the default SMS app); an **Unread** filter fades
-   people out once you have read them.
-4. **Replies**: on the website's Messages page, **Reply** queues a text. The Android app (switch "Send replies" on)
-   picks it up within seconds, sends it with the phone's SIM and reports whether it went out.
-5. **ios**: Apple gives third-party apps **no access to SMS**, so the iOS app cannot read
-   the inbox. It lists the messages the website already has, and offers a Shortcuts action
-   ("Forward SMS to SMS Tend") that a personal automation ("When I get a message") can run
-   to forward incoming messages.
+1. The **Android app** must be the phone's default SMS app (Google Play's SMS policy): it stores incoming SMS, shows
+   notifications and sends replies. It asks for the SMS role before any SMS use and stops using SMS without it.
+2. Before anything leaves the phone it shows what is uploaded (numbers, text, time, read state, contact names) and
+   where to; nothing is sent until you agree, and only to the address you entered.
+3. **Free**: the SMS app, *Sync all SMS*, and every new SMS forwarded to your website as it arrives.
+   **SMS Tend Pro** (US$1.99 a month through Google Play, 7-day free trial) adds live sync of reads and sent messages
+   (a foreground service with an ongoing notification), replies written on the website and sent by the phone, website
+   reads marked read on the phone, and names saved on the website added to the phone's contacts.
+4. The **website** groups messages by person, marks unread ones (both ways while SMS Tend is the default SMS app), tags
+   topics (codes, money, deliveries, travel, promotions, …) with keyword rules, and shows Chart.js summaries. Sign in
+   with the admin password or, optionally, Google.
 
-## Quick start
+## Quick start (local)
 
 ```bash
 cd website
@@ -45,21 +54,47 @@ make device-token     # paste into .env
 make dev              # http://127.0.0.1:8120
 ```
 
-Sign in, then point the Android app (emulator: `http://10.0.2.2:8120`) or the iOS app (simulator:
-`http://localhost:8120`) at the site with the device token. For a real phone run `make dev-lan` and use
-`http://<your computer's LAN IP>:8120`.
+Then build the Android debug app and point it at the site with the device token:
 
-See each folder's README for details:
-[website](website/README.md) · [android](android/README.md) · [ios](ios/README.md)
+```bash
+make dev-android      # boots an emulator if needed, installs the debug app, opens it
+```
+
+Debug builds use `http://127.0.0.1:8120` through `adb reverse` and count as Pro. Release builds accept only `https://`
+addresses. Details: [website/README.md](website/README.md) · [android/README.md](android/README.md) ·
+[ios/README.md](ios/README.md).
+
+## Run your own website
+
+Put the website behind a reverse proxy with HTTPS (a Caddy snippet and a systemd unit are in
+[`website/deploy/`](website/deploy)), set `SMS_TEND_ORIGIN` to its `https://` address, and use the long random device
+token from `make device-token`. SMS often carry one-time codes: keep the site private and the token secret.
+
+Optional settings in `website/.env` ([`.env.example`](website/.env.example)): Google sign-in
+(`SMS_TEND_GOOGLE_CLIENT_ID`, `SMS_TEND_GOOGLE_CLIENT_SECRET`, with `<origin>/auth/google/callback` as the redirect
+URI), extra Google addresses allowed to sign in (`SMS_TEND_GOOGLE_EMAILS`), and the database path (`SMS_TEND_DB`).
 
 ## API
 
-`POST /api/messages` (device token) uploads one message or a batch; `GET /api/messages` (device token or signed-in
-admin) lists them. Fields: `deviceId`, `address` (required), `body`, `timestamp` (ms since epoch, required), `type`
-(`inbox` or `sent`). Duplicates are ignored, so re-syncing is safe. Details: [website/README.md](website/README.md).
+Phones send `Authorization: Bearer <SMS_TEND_DEVICE_TOKEN>`.
 
-## Security notes
+- `POST /api/messages`: one message, an array, or `{"messages": [...]}`. Fields: `address` and `timestamp` (ms)
+  required; `deviceId`, `body`, `type` (`inbox` / `sent`), `name`, `read`. Duplicates are ignored, so re-syncing is safe.
+- `POST /api/outbox/claim` and `POST /api/outbox/{id}/result`: the phone takes replies written on the website and
+  reports whether they went out.
+- `POST /api/phone/read-marks`, `POST /api/phone/contacts` (+ `/result`): website reads and saved names for the phone.
 
-SMS often carry one-time codes. Before exposing the website beyond your LAN: use the long random
-`SMS_TEND_DEVICE_TOKEN` from `make device-token`, serve it over HTTPS (for example behind a reverse proxy), and remove the
-development cleartext/HTTP allowances in the Android manifest and iOS `Info.plist`.
+The full list is in [website/README.md](website/README.md).
+
+## Repository layout
+
+```
+sms-tend/
+├── Makefile            dev shortcuts (website, emulator, test SMS)
+├── website/            FastAPI app, templates, Tailwind CSS, deploy files, marketing screenshots
+├── android/            Kotlin app (Gradle), Google Play listing, policy drafts and demo video in marketing/
+└── ios/                SwiftUI app (Xcode project)
+```
+
+Third-party licenses: [website/THIRD_PARTY_LICENSES.md](website/THIRD_PARTY_LICENSES.md).
+Privacy policy: https://scyllar.us/sms-tend/privacy/ · Contact: hey@scyllar.us · © 2026 Scyllarus LLC.
