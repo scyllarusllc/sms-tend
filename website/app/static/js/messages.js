@@ -26,6 +26,14 @@ function timeEl(ms, extra = '') {   // "x ago" in the text, the exact time in th
   node.title = new Date(ms).toLocaleString() + extra;
   return node;
 }
+// Which phone the SMS went through ("samsung SM-S918U"), shown on every message.
+function deviceEl(deviceId) {
+  if (!deviceId || deviceId === 'unknown') return null;
+  const node = el('span', undefined, 'message-device');
+  node.title = 'Synced by ' + deviceId;
+  node.append(icon('mobile'), deviceId);
+  return node;
+}
 function dayLabel(ms) {
   const start = new Date(); start.setHours(0, 0, 0, 0);
   if (ms >= start.getTime()) return 'Today';
@@ -236,7 +244,9 @@ async function loadConversation() {
     // Messages that were unread when you opened the conversation keep a ring until the next refresh.
     const item = el('li', undefined, 'bubble ' + (m.type === 'sent' ? 'bubble-sent' : 'bubble-received') + (m.unread ? ' bubble-unread' : ''));
     const meta = el('div', undefined, 'bubble-meta');
-    meta.append(timeEl(m.timestamp, ' · ' + m.deviceId));
+    meta.append(timeEl(m.timestamp));
+    const device = deviceEl(m.deviceId);
+    if (device) meta.append(device);
     const topics = m.type === 'sent' ? null : topicIcons(m.topics, pickTopic);
     if (topics) meta.append(topics);
     item.append(withLinks('p', m.body, 'bubble-body'), meta);
@@ -273,7 +283,9 @@ function messageRow(m) {
   meta.append(el('span', m.name ? m.name + ' · ' + m.address : m.address, 'message-address'), badge);
   const topics = topicIcons(m.topics, pickTopic);
   if (topics) meta.append(topics);
-  meta.append(timeEl(m.timestamp, ' · ' + m.deviceId));
+  const device = deviceEl(m.deviceId);
+  if (device) meta.append(device);
+  meta.append(timeEl(m.timestamp));
   if (!m.name) {   // a bare number: give it a name
     const add = el('button', undefined, 'message-reply');
     add.type = 'button';

@@ -1,6 +1,9 @@
 """HTML pages. A page is a Jinja2 template that extends base.html; add one route and one template per page."""
 from __future__ import annotations
 
+import hashlib
+from functools import lru_cache
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -10,6 +13,23 @@ from .auth import current_session, safe_next
 from .main_paths import TEMPLATES
 
 templates = Jinja2Templates(directory=TEMPLATES)
+STATIC = TEMPLATES.parent / 'static'
+
+
+@lru_cache(maxsize=64)
+def _digest(path: str, mtime: float) -> str:
+    return hashlib.sha256((STATIC / path).read_bytes()).hexdigest()[:10]
+
+
+def asset(path: str) -> str:
+    """'/static/<path>?v=<content hash>': a changed file gets a new URL, so no browser or CDN (Cloudflare) keeps an old copy."""
+    try:
+        return f'/static/{path}?v={_digest(path, (STATIC / path).stat().st_mtime)}'
+    except OSError:
+        return f'/static/{path}'
+
+
+templates.env.globals['asset'] = asset
 router = APIRouter()
 
 # (href, label, Font Awesome icon, needs sign-in). The header lists these; the active one is highlighted.
