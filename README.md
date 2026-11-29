@@ -66,13 +66,23 @@ addresses. Details: [website/README.md](website/README.md) · [android/README.md
 
 ## Run your own website
 
-Put the website behind a reverse proxy with HTTPS (a Caddy snippet and a systemd unit are in
-[`website/deploy/`](website/deploy)), set `SMS_TEND_ORIGIN` to its `https://` address, and use the long random device
-token from `make device-token`. SMS often carry one-time codes: keep the site private and the token secret.
+**Step-by-step guide: [docs/self-hosting.md](docs/self-hosting.md)** (a VPS and a domain, about 15 minutes). Three ways:
 
-Optional settings in `website/.env` ([`.env.example`](website/.env.example)): Google sign-in
-(`SMS_TEND_GOOGLE_CLIENT_ID`, `SMS_TEND_GOOGLE_CLIENT_SECRET`, with `<origin>/auth/google/callback` as the redirect
-URI), extra Google addresses allowed to sign in (`SMS_TEND_GOOGLE_EMAILS`), and the database path (`SMS_TEND_DB`).
+```bash
+# A. One command on Ubuntu / Debian (Python + Caddy + systemd):
+curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh -o install.sh
+sudo bash install.sh --domain sms.example.com --email you@example.com
+```
+
+```bash
+# B. Docker (website + Caddy with automatic HTTPS):
+git clone https://github.com/scyllarusllc/sms-tend.git && cd sms-tend
+docker compose run --rm setup && docker compose up -d
+```
+
+C. By hand: `python cli.py init` writes `website/.env` and prints the sync token; then systemd and any HTTPS proxy
+([`website/deploy/`](website/deploy)). Each way ends with the website address and the **sync token** to type into the
+app. SMS often carry one-time codes: keep the token secret.
 
 ## API
 

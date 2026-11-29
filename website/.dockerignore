@@ -1,0 +1,11 @@
+.env
+.env.*
+.venv/
+node_modules/
+data/
+marketing/
+web/
+deploy/
+**/__pycache__/
+*.sqlite3*
+client_secret*.json

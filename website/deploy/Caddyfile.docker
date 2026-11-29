@@ -1,0 +1,6 @@
+# Caddy for the Docker setup (../../compose.yaml). SMS_TEND_DOMAIN comes from config/.env; Caddy gets and renews the
+# HTTPS certificate itself, so ports 80 and 443 must reach this machine and the domain must point at it.
+{$SMS_TEND_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy sms-tend:8120
+}

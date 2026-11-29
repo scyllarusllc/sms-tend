@@ -1,0 +1,40 @@
+# SMS Tend website + Caddy (automatic HTTPS). Full guide: docs/self-hosting.md
+#
+#   docker compose run --rm setup     # once: asks for your address, admin email and password; prints the sync token
+#   docker compose up -d              # start (and again after git pull, with --build)
+#
+# Settings live in config/.env (never committed); messages in the sms-tend-data volume.
+services:
+  setup:
+    build: ./website
+    profiles: [setup]
+    user: root
+    volumes:
+      - ./config:/config
+    entrypoint: ["sh", "-c", "python cli.py init --env-file /config/.env \"$$@\" && chown 10001 /config/.env", "--"]
+
+  sms-tend:
+    build: ./website
+    restart: unless-stopped
+    env_file: ./config/.env
+    volumes:
+      - sms-tend-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [sms-tend]
+    env_file: ./config/.env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./website/deploy/Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  sms-tend-data:
+  caddy-data:
+  caddy-config:
