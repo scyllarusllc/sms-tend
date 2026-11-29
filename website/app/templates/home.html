@@ -19,7 +19,7 @@
     <p class="mt-1 text-slate-600">Your messages belong on your own server: a small VPS (Ubuntu or Debian) and a domain are enough. About 15 minutes.</p>
     <ol class="own-steps">
       <li><strong>Point your domain at the server</strong>: a DNS A record, e.g. <code>sms.example.com</code> → your server’s IP. Open ports 80 and 443.</li>
-      <li><strong>Run one command on the server.</strong> It asks for your email and a password, then sets up the website with HTTPS.
+      <li><strong>Run one command on the server</strong> (log in with ssh first). It shows numbered steps, asks for your email and a password, and sets up the website with HTTPS in a few minutes.
         <label class="own-domain">Your domain
           <input type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="sms.example.com"
                  data-install-command-target="domain" data-action="input->install-command#update">
@@ -29,7 +29,7 @@
           <button type="button" class="cmd-copy" hidden data-install-command-target="copy" data-action="install-command#copy"><i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span></button>
         </div>
       </li>
-      <li><strong>In the SMS Tend app</strong>, Sync tab: enter your website address and the sync token the command printed.</li>
+      <li><strong>In the SMS Tend app</strong>, Sync tab: sign in with your website address, email and password. That’s it.</li>
     </ol>
     <p class="mt-4 text-sm text-slate-600">Run the same command again to update. Add <code>--dry-run</code> to only see what it would do. Docker, other setups and troubleshooting:
       <a class="text-indigo-600 underline" href="https://github.com/scyllarusllc/sms-tend/blob/main/docs/self-hosting.md" rel="noopener">self-hosting guide</a> ·

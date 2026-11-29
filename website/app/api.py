@@ -57,6 +57,24 @@ def login(body: LoginIn, request: Request, response: Response, db=Depends(get_db
     return {'ok': True}
 
 
+class PhoneLoginIn(LoginIn):
+    deviceId: str = Field('unknown', max_length=128)
+
+
+@router.post('/api/phone/login')
+def phone_login(body: PhoneLoginIn):
+    """The Android app signs in with the admin email and password once and gets the sync (device) token, so nobody has
+    to copy the token from .env. Same check and same lockout after failed attempts as the website sign-in."""
+    if auth.throttled():
+        raise HTTPException(429, 'Too many failed attempts. Wait 15 minutes and try again.')
+    if not auth.check_password_login(body.email, body.password):
+        auth.record_failure()
+        raise HTTPException(401, 'Wrong email or password.')
+    if not config.DEVICE_TOKEN:
+        raise HTTPException(503, 'This website has no SMS_TEND_DEVICE_TOKEN yet. Set one in .env and restart.')
+    return {'token': config.DEVICE_TOKEN}
+
+
 @router.post('/api/auth/logout')
 def logout(request: Request, response: Response, db=Depends(get_db), _session: dict = Depends(require_csrf)):
     auth.end_session(db, request, response)

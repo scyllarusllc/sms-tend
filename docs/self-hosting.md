@@ -11,7 +11,7 @@ up on a server you control, in about 15 minutes. You need:
 - About 100 MB of disk, plus a little for messages (thousands of SMS take a few MB).
 
 Pick **one** of the three ways below. All three give the same result: `https://sms.example.com`, an admin login, and
-a **sync token** for the app.
+your email and password, which you also use to sign in to the app.
 
 ## 0. Point your domain at the server (all methods)
 
@@ -31,8 +31,19 @@ Log in to your server (`ssh you@your-server`) and run, with your own domain:
 curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh | sudo bash -s -- --domain sms.example.com
 ```
 
-It asks for your email and a password (twice), installs Git, Python and Caddy, puts the code in `/opt/sms-tend`,
-starts the website as the `sms-tend` systemd service and serves it over HTTPS. At the end it prints:
+Or type your domain on https://smstend.com and copy the command from there. It runs in numbered steps:
+
+```
+[1/6] Packages (git, Python, Caddy)              skipped when already installed; on a new server the package
+                                                  lists update first and this can sit quietly for a few minutes
+[2/6] SMS Tend code in /opt/sms-tend (about a minute)
+[3/6] Your admin account                         asks for your email and a password (twice)
+[4/6] Starting the website (systemd service sms-tend)
+[5/6] HTTPS for sms.example.com (Caddy gets a free certificate)
+[6/6] Checking (up to a minute)
+```
+
+At the end it prints:
 
 ```
 In the SMS Tend app, Sync tab:
@@ -83,7 +94,8 @@ a Let's Encrypt certificate, proxying to `127.0.0.1:8120`. Python 3.11+ is enoug
 ## Connect the phone
 
 1. Install **SMS Tend** from Google Play and make it the default SMS app (the app asks; you can switch back any time).
-2. **Sync** tab: *Website URL* `https://sms.example.com`, *Sync token* the token from setup. Tap **Sync all SMS**.
+2. **Sync** tab: *Website address* `https://sms.example.com`, your admin *email* and *password*. Tap **Sign in**.
+   (Prefer not to type the password on the phone? Tap *Use a sync token instead* and paste `SMS_TEND_DEVICE_TOKEN`.)
 3. The app shows what it will upload and to where; tap **Agree and upload**. Your messages appear on the website.
 4. Sign in on the website with your admin email and password.
 
@@ -115,7 +127,8 @@ Restart after changing it: `sudo systemctl restart sms-tend` (A, C; or the name 
 
 | Symptom | Check |
 |---|---|
-| The app says *Sync failed: HTTP 401* | The sync token in the app differs from `SMS_TEND_DEVICE_TOKEN` in `.env`. |
+| The app says *Wrong email or password* | Use the admin email and password from setup. After 10 wrong tries in 15 minutes, sign-in pauses for 15 minutes. |
+| The app says *Sync failed: HTTP 401* | The website's sync token changed (new `SMS_TEND_DEVICE_TOKEN`): sign out in the app and sign in again. |
 | The app says *Use an https:// address* | Release builds accept HTTPS only; type `https://`. |
 | Browser shows a certificate error | DNS does not point at the server yet, or ports 80/443 are closed: `journalctl -u caddy` (Docker: `docker compose logs caddy`). |
 | Cloudflare error 525 / 526 | Set SSL/TLS to Full (strict), or turn the proxy off (grey cloud) so Caddy can get its certificate. |

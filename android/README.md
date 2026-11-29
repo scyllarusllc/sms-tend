@@ -44,7 +44,8 @@ Or open the `android` folder in Android Studio.
 ## Use
 
 1. Start the website (`cd ../website && make dev`, or `make dev-lan` for a real phone).
-2. On the **Sync** tab, set **Website URL** and the **Sync token** (`SMS_TEND_DEVICE_TOKEN` from `website/.env`):
+2. On the **Sync** tab, sign in with the website address and the admin email and password (or tap *Use a sync token
+   instead* and paste `SMS_TEND_DEVICE_TOKEN` from `website/.env`):
    - emulator: `http://10.0.2.2:8120` (the default)
    - real phone on the same Wi-Fi: `http://<computer LAN IP>:8120`
 3. Allow the SMS permissions, tap **Sync all SMS**.

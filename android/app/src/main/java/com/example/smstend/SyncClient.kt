@@ -17,6 +17,41 @@ data class ReadMark(val address: String, val body: String, val timestamp: Long, 
 /** Talks to the website. Call it off the main thread. */
 class SyncClient(private val settings: SyncSettings) {
 
+    companion object {
+        /**
+         * Signs in with the website's admin email and password and returns its sync (device) token, so the user never
+         * copies the token by hand. The password is sent once over the connection and not stored.
+         * Throws IllegalStateException with a message to show (wrong password, too many attempts, unreachable).
+         */
+        fun login(serverUrl: String, email: String, password: String, deviceId: String): String {
+            val conn = URL("$serverUrl/api/phone/login").openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 20_000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                val body = JSONObject().put("email", email.trim()).put("password", password).put("deviceId", deviceId)
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    val detail = conn.errorStream?.bufferedReader()?.readText().orEmpty()
+                        .let { runCatching { JSONObject(it).let { j -> j.optString("error").ifEmpty { j.optString("detail") } } }.getOrNull().orEmpty() }
+                    throw IllegalStateException(when {
+                        detail.isNotEmpty() -> detail
+                        code == 404 -> "This website does not support sign-in yet. Update it, or use a sync token."
+                        else -> "The website answered HTTP $code."
+                    })
+                }
+                val token = JSONObject(conn.inputStream.bufferedReader().readText()).optString("token")
+                check(token.isNotEmpty()) { "The website sent no sync token." }
+                return token
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
     /** Returns how many messages the server added (duplicates are ignored server-side). */
     fun upload(messages: List<SmsMessageData>): Int {
         if (messages.isEmpty() || !settings.uploadConsent) return 0   // nothing leaves the phone before the disclosure

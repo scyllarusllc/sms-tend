@@ -105,7 +105,7 @@
   .own-steps { @apply mt-4 list-decimal space-y-3 pl-5 text-slate-700; }
   .own-steps code { @apply rounded bg-slate-100 px-1 py-0.5 text-sm; }
   .cmd { @apply mt-2 rounded-xl bg-slate-900 p-4 pr-24 text-sm leading-relaxed text-slate-100 select-all; }
-  .cmd code { @apply whitespace-pre-wrap break-all bg-transparent p-0 text-slate-100; }
+  .cmd code { @apply whitespace-pre-wrap break-words bg-transparent p-0 text-slate-100; }
   .panel-heading { @apply mb-4 flex flex-wrap items-center justify-between gap-3; }
   .panel-heading h3 { @apply flex items-center gap-2; }
 

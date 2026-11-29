@@ -89,7 +89,8 @@ def init(origin: str = typer.Option(None, help='Public address, e.g. https://sms
     with os.fdopen(fd, 'w') as f:
         f.write('\n'.join(lines))
     os.chmod(env_file, 0o600)
-    typer.echo(f'\nSaved {env_file}.\n\nIn the SMS Tend app, Sync tab:\n  Website URL  {origin}\n  Sync token   {token}\n'
+    typer.echo(f'\nSaved {env_file}.\n\nIn the SMS Tend app, Sync tab: sign in with\n  Website  {origin}\n  Email    {email}\n  Password the one you just typed\n'
+               f'(Older app versions ask for the sync token instead: {token})\n'
                '\nKeep the token private: anyone with it can upload to and read from your site.')
 
 

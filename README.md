@@ -66,14 +66,17 @@ addresses. Details: [website/README.md](website/README.md) · [android/README.md
 
 ## Run your own website
 
-You need a server (Ubuntu or Debian) and a domain pointing at it. Then one command, with your domain:
+You need a server (Ubuntu or Debian) and a domain pointing at it. Log in to the server with ssh and run one command,
+with your domain in place of `sms.example.com` (or type your domain on https://smstend.com and copy the command there):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh | sudo bash -s -- --domain sms.example.com
 ```
 
-It asks for your email and a password, sets up the website with HTTPS, and prints the address and sync token for the
-app. Run it again to update. Add `--dry-run` to only see what it would do. Several sites can share one server.
+It shows numbered steps (`[1/6] Packages …`), asks for your email and a password, sets up the website with HTTPS in a
+few minutes. Then sign in to the app with the website address, email and password. On a brand-new server the first step updates the
+package lists and can sit quietly for a few minutes. Run it again to update. Add `--dry-run` to only see what it would
+do. Several sites can share one server.
 
 **Step-by-step guide: [docs/self-hosting.md](docs/self-hosting.md)** (DNS, firewall, troubleshooting). Other ways:
 
@@ -84,8 +87,8 @@ docker compose run --rm setup && docker compose up -d
 ```
 
 C. By hand: `python cli.py init` writes `website/.env` and prints the sync token; then systemd and any HTTPS proxy
-([`website/deploy/`](website/deploy)). Each way ends with the website address and the **sync token** to type into the
-app. SMS often carry one-time codes: keep the token secret.
+([`website/deploy/`](website/deploy)). Each way ends with a website where you sign in, in the browser and in the app, with
+your email and password. SMS often carry one-time codes: keep the token secret.
 
 ## API
 

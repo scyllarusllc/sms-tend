@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh | sudo bash -s -- --domain sms.example.com
 #
 # Before: point the domain (DNS A record) at this server and open ports 80 and 443.
-# It asks for your email and a password, then prints the website address and the sync token for the Android app.
+# It asks for your email and a password; then sign in to the Android app with the website address, email and password.
 # Run the same command again to update; settings and messages are kept.
 # Several SMS Tend sites can share one server: each domain gets its own service, folder and port.
 # Guide: https://github.com/scyllarusllc/sms-tend/blob/main/docs/self-hosting.md
@@ -45,6 +45,8 @@ while [ $# -gt 0 ]; do
 done
 
 bold() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+STEP=0; STEPS=6
+step() { STEP=$((STEP + 1)); printf '\n\033[1m[%s/%s] %s\033[0m\n' "$STEP" "$STEPS" "$*"; }
 fail() { printf '\n\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || [ -n "$DRY_RUN" ] || fail 'Run it as root: put sudo before bash.'
 command -v apt-get >/dev/null || fail 'This installer supports Ubuntu and Debian. For other systems see docs/self-hosting.md.'
@@ -93,6 +95,7 @@ DIR="/opt/$NAME"
 WEB="$DIR/website"
 SVC_USER="$( [ "$NAME" = sms-tend ] && echo smstend || echo "$NAME" )"
 
+[ "$MODE" = update ] && STEPS=5
 if [ "$MODE" = update ]; then
   bold "Updating https://$DOMAIN (service $NAME, port $PORT)"
 else
@@ -113,36 +116,51 @@ if [ -n "$DRY_RUN" ]; then
 fi
 
 # ---------------------------------------------------------------- packages
-bold 'Installing packages (git, Python, Caddy)'
+step 'Packages (git, Python, Caddy)'
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq git python3 python3-venv curl ca-certificates iproute2 >/dev/null
-if ! command -v caddy >/dev/null; then
-  if ! apt-get install -y -qq caddy >/dev/null 2>&1; then   # older releases: Caddy's own apt repository
+MISSING=''
+for pkg in git python3 curl ca-certificates iproute2; do
+  dpkg -s "$pkg" >/dev/null 2>&1 || MISSING="$MISSING $pkg"
+done
+python3 -c 'import ensurepip, venv' >/dev/null 2>&1 || MISSING="$MISSING python3-venv"   # can make a virtualenv
+command -v caddy >/dev/null || MISSING="$MISSING caddy"
+if [ -z "$MISSING" ]; then
+  echo 'Already installed.'
+else
+  echo "Installing:$MISSING"
+  echo 'Updating the package lists first. On a new server this can take a few minutes, with no output.'
+  apt-get update -qq
+  apt-get install -y -qq $(printf '%s' "$MISSING" | sed 's/ caddy//') >/dev/null 2>&1 || true
+  if ! command -v caddy >/dev/null && ! apt-get install -y -qq caddy >/dev/null 2>&1; then
+    echo "Caddy is not in this system's packages; adding Caddy's own package source."   # older releases
     apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null
     curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
     curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
     apt-get update -qq && apt-get install -y -qq caddy >/dev/null
   fi
+  for pkg in git python3 curl caddy; do command -v "$pkg" >/dev/null || fail "Could not install $pkg. Try: apt-get install $pkg"; done
+  echo 'Done.'
 fi
 
 # ---------------------------------------------------------------- code
-bold "Getting SMS Tend into $DIR"
+step "SMS Tend code in $DIR (about a minute)"
 id "$SVC_USER" >/dev/null 2>&1 || useradd --system --home "$DIR" --shell /usr/sbin/nologin "$SVC_USER"
 if [ -d "$DIR/.git" ]; then
   git -c safe.directory="$DIR" -C "$DIR" pull --ff-only -q   # the folder belongs to $SVC_USER; we run as root
 else
   git clone -q --depth 1 "$REPO" "$DIR"
 fi
+echo 'Downloading the code and its Python libraries...'
 python3 -m venv "$WEB/.venv"
 "$WEB/.venv/bin/pip" install -q --disable-pip-version-check -r "$WEB/requirements.txt"
 mkdir -p "$WEB/data"
+echo 'Done.'
 
 NEW_TOKEN=''
 if [ -f "$WEB/.env" ]; then
   echo "Keeping your settings in $WEB/.env"
 else
-  bold 'Creating your admin account'
+  step 'Your admin account (you sign in to the website with it)'
   [ -n "$EMAIL" ] || read -rp 'Your email (you sign in with it): ' EMAIL </dev/tty
   (cd "$WEB" && .venv/bin/python cli.py init --origin "https://$DOMAIN" --email "$EMAIL" --env-file "$WEB/.env" </dev/tty)
   NEW_TOKEN=1
@@ -151,7 +169,7 @@ chown -R "$SVC_USER:$SVC_USER" "$DIR"
 chmod 600 "$WEB/.env"
 
 # ---------------------------------------------------------------- service
-bold "Starting the website (systemd service $NAME)"
+step "Starting the website (systemd service $NAME)"
 cat > "/etc/systemd/system/$NAME.service" <<EOF
 # SMS Tend website for https://$DOMAIN (written by install.sh)
 [Unit]
@@ -182,7 +200,7 @@ systemctl enable "$NAME" >/dev/null 2>&1
 systemctl restart "$NAME"
 
 # ---------------------------------------------------------------- HTTPS
-bold "Serving https://$DOMAIN with Caddy"
+step "HTTPS for $DOMAIN (Caddy gets a free certificate)"
 SITE="/etc/caddy/$NAME.caddy"
 cat > "$SITE" <<EOF
 # SMS Tend site: domain=$DOMAIN name=$NAME port=$PORT
@@ -213,7 +231,7 @@ systemctl enable caddy >/dev/null 2>&1
 if systemctl is-active -q caddy; then systemctl reload caddy; else systemctl start caddy; fi
 
 # ---------------------------------------------------------------- check
-bold 'Checking'
+step 'Checking (up to a minute)'
 for _ in $(seq 20); do curl -fs -o /dev/null "http://127.0.0.1:$PORT/login" && break; sleep 1; done
 if curl -fs -o /dev/null "http://127.0.0.1:$PORT/login"; then echo 'Website: running.'; else echo "Website: not answering yet. See: journalctl -u $NAME"; fi
 HTTPS_OK=''
@@ -225,13 +243,12 @@ else
   echo "       Caddy keeps trying by itself; see: journalctl -u caddy"
 fi
 
-TOKEN_HINT="the sync token printed above"
-[ -n "$NEW_TOKEN" ] || TOKEN_HINT="your sync token (SMS_TEND_DEVICE_TOKEN in $WEB/.env)"
+TOKEN_HINT="sign in with https://$DOMAIN, your email and password"
 cat <<EOF
 
 Done.
   Website   https://$DOMAIN   (sign in with your email and password)
-  Phone     in the SMS Tend app, Sync tab: Website URL https://$DOMAIN and $TOKEN_HINT
+  Phone     in the SMS Tend app, Sync tab: $TOKEN_HINT
   Update    run the same command again
   Logs      journalctl -u $NAME
 EOF

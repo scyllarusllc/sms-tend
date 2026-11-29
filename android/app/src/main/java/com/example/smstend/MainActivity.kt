@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private var list: LinearLayout? = null
     private var subtitle: TextView? = null
     private var syncStatus: TextView? = null
+    private var useToken = false   // Sync tab: paste a token instead of signing in
 
     private val observer = object : ContentObserver(main) {
         override fun onChange(selfChange: Boolean) { if (selected == 0) loadConversations() }
@@ -323,23 +324,84 @@ class MainActivity : Activity() {
         header(content, "Sync", "Your phone. Your website.")
         val site = card(content)
         site.addView(text("01  ·  Website", 18f, true))
-        site.add(text("Where this phone uploads. The token is SMS_TEND_DEVICE_TOKEN from the website's .env file.", 14f, false, MUTED), 8)
-        val url = labeledInput(site, "Website URL", settings.serverUrl, "https://sms.example.com", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        val token = labeledInput(site, "Sync token", settings.token, "Paste the device token", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        fun save() { settings.serverUrl = url.text.toString(); settings.token = token.text.toString() }
         // Release builds talk to the website over https only (Google Play data safety: encrypted in transit).
-        fun httpsProblem(): String? = settings.serverUrl.let { u ->
-            when {
-                u.isEmpty() -> "Enter your website address, starting with https://"
-                !BuildConfig.DEBUG && !u.startsWith("https://") -> "Use an https:// address: SMS Tend sends messages encrypted only."
-                else -> null
-            }
+        fun httpsProblem(u: String): String? = when {
+            u.isEmpty() -> "Enter your website address, starting with https://"
+            !BuildConfig.DEBUG && !u.startsWith("https://") -> "Use an https:// address: SMS Tend sends messages encrypted only."
+            else -> null
         }
-        site.add(button("Save", false) {
-            save()
-            httpsProblem()?.let { syncStatus?.text = it } ?: withUploadConsent { syncStatus?.text = "Saved."; SyncService.apply(this) }
-        }, 16)
-        site.add(button("Sync all SMS", true) { save(); httpsProblem()?.let { syncStatus?.text = it } ?: withUploadConsent { syncAll() } }, 10)
+        fun cleanUrl(raw: String) = raw.trim().trimEnd('/').let { if (it.isNotEmpty() && "://" !in it) "https://$it" else it }
+
+        if (settings.token.isNotEmpty() && !useToken) {
+            // Signed in: the token is saved; it is never shown.
+            val host = Uri.parse(settings.serverUrl).host ?: settings.serverUrl
+            val line = row()
+            line.addView(text("Signed in to $host", 15f, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            line.addView(pill("Connected", true))
+            site.add(line, 10)
+            site.add(text("New messages go to ${settings.serverUrl}. Sign in there with the same email and password to read them.", 13f, false, MUTED), 6)
+            site.add(button("Sync all SMS", true) { withUploadConsent { syncAll() } }, 16)
+            site.add(button("Sign out", false) {
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("Sign out of $host?")
+                    .setMessage("This phone stops sending messages there. Messages already on the website stay.")
+                    .setPositiveButton("Sign out") { _, _ -> settings.token = ""; SyncService.apply(this); showPage() }
+                    .setNegativeButton("Cancel", null).show()
+            }, 10)
+        } else if (!useToken) {
+            site.add(text("Sign in to your SMS Tend website with its admin email and password.", 14f, false, MUTED), 8)
+            val url = labeledInput(site, "Website address", settings.serverUrl, "https://sms.example.com", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+            val email = labeledInput(site, "Email", "", "you@example.com", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val password = labeledInput(site, "Password", "", "Your website password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            lateinit var signIn: TextView
+            signIn = button("Sign in", true) {
+                val address = cleanUrl(url.text.toString())
+                httpsProblem(address)?.let { syncStatus?.text = it; return@button }
+                if (email.text.isBlank() || password.text.isEmpty()) { syncStatus?.text = "Enter your email and password."; return@button }
+                signIn.isEnabled = false; syncStatus?.text = "Signing in…"
+                val mail = email.text.toString(); val pass = password.text.toString()
+                Thread {
+                    val result = runCatching { SyncClient.login(address, mail, pass, settings.deviceId) }
+                    main.post {
+                        result.onSuccess { token ->
+                            settings.serverUrl = address; settings.token = token
+                            showPage()
+                            syncStatus?.text = "Signed in."
+                            withUploadConsent { syncAll() }   // first sign-in: show what is uploaded, then send everything
+                        }.onFailure { e ->
+                            signIn.isEnabled = true
+                            syncStatus?.text = when (e) {
+                                is java.net.UnknownHostException -> "Can't find $address. Check the address."
+                                is java.io.IOException -> "Can't reach $address (${e.javaClass.simpleName})."
+                                else -> e.message ?: "Sign-in failed."
+                            }
+                        }
+                    }
+                }.start()
+            }
+            site.add(signIn, 16)
+            site.add(text("Use a sync token instead", 13f, true, MUTED).apply {
+                setPadding(0, dp(12), 0, dp(4))
+                setOnClickListener { useToken = true; showPage() }
+            }, 4)
+        } else {
+            // Advanced: paste SMS_TEND_DEVICE_TOKEN from the website's .env (older websites without sign-in).
+            site.add(text("Paste the sync token: SMS_TEND_DEVICE_TOKEN in your website's .env file.", 14f, false, MUTED), 8)
+            val url = labeledInput(site, "Website address", settings.serverUrl, "https://sms.example.com", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+            val token = labeledInput(site, "Sync token", "", "Paste the sync token", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            site.add(button("Save and sync", true) {
+                val address = cleanUrl(url.text.toString())
+                httpsProblem(address)?.let { syncStatus?.text = it; return@button }
+                if (token.text.isBlank()) { syncStatus?.text = "Paste the sync token."; return@button }
+                settings.serverUrl = address; settings.token = token.text.toString()
+                useToken = false; showPage()
+                withUploadConsent { syncAll() }
+            }, 16)
+            site.add(text("Sign in with email and password instead", 13f, true, MUTED).apply {
+                setPadding(0, dp(12), 0, dp(4))
+                setOnClickListener { useToken = false; showPage() }
+            }, 4)
+        }
         syncStatus = text("", 13f, true, MINT).also { site.add(it, 12) }
 
         val pro = Pro.isActive(this)
@@ -349,10 +411,10 @@ class MainActivity : Activity() {
         title.addView(pill(if (pro) "Pro" else "Pro", pro))
         live.addView(title)
         toggle(live, "Live sync", "Reads, new and sent messages reach the website within seconds.", settings.liveSync && pro, pro) { on ->
-            save(); settings.liveSync = on; serviceChanged()
+            settings.liveSync = on; serviceChanged()
         }
         toggle(live, "Send website replies", "This phone checks the website every 5 seconds and sends what you write there with its SIM.", settings.sendReplies && pro, pro) { on ->
-            save(); settings.sendReplies = on; serviceChanged()
+            settings.sendReplies = on; serviceChanged()
         }
         live.add(text("A quiet notification shows while it runs. Every 15 minutes a fallback check runs too, and both start again after a restart.", 13f, false, MUTED), 14)
         proCard(pro)
@@ -417,7 +479,7 @@ class MainActivity : Activity() {
             !SmsStore.isDefault(this) -> "Make SMS Tend your default SMS app first (Messages tab)."
             !hasSmsPermissions() -> "Allow SMS access on the Phone tab first."
             !Pro.isActive(this) -> "Free: Sync all SMS, and new messages are forwarded. Live sync and replies are Pro."
-            settings.token.isEmpty() -> "Paste the sync token to start."
+            settings.token.isEmpty() -> "Sign in to your website to start."
             settings.liveSync && settings.sendReplies -> "Live sync and replies on."
             settings.liveSync -> "Live sync on."
             settings.sendReplies -> "Replies on. Reads reach the website every 15 minutes."
