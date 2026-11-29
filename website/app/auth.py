@@ -38,12 +38,13 @@ def hash_password(password: str) -> str:
         raise ValueError('Password must be 12-1024 characters')
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=32)
-    return f'scrypt${base64.urlsafe_b64encode(salt).decode()}${base64.urlsafe_b64encode(digest).decode()}'
+    # "scrypt:<salt>:<hash>". No "$" in it, so .env files need no quoting (Docker Compose reads "$x" as a variable).
+    return f'scrypt:{base64.urlsafe_b64encode(salt).decode()}:{base64.urlsafe_b64encode(digest).decode()}'
 
 
 def verify_password(password: str, stored: str) -> bool:
     try:
-        kind, salt, expected = stored.split('$')
+        kind, salt, expected = stored.replace('$', ':').split(':')   # older hashes used "$" between the parts
         if kind != 'scrypt':
             return False
         salt_b, expected_b = base64.urlsafe_b64decode(salt), base64.urlsafe_b64decode(expected)
@@ -73,7 +74,7 @@ def record_failure() -> None:
 
 def check_password_login(email: str, password: str) -> bool:
     """Always runs the hash, so timing does not reveal whether the email matched."""
-    stored = config.ADMIN_PASSWORD_HASH or 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + base64.urlsafe_b64encode(bytes(32)).decode()
+    stored = config.ADMIN_PASSWORD_HASH or 'scrypt:AAAAAAAAAAAAAAAAAAAAAA==:' + base64.urlsafe_b64encode(bytes(32)).decode()
     password_ok = verify_password(password, stored) and bool(config.ADMIN_PASSWORD_HASH)
     email_ok = bool(config.ADMIN_EMAIL) and hmac.compare_digest(email.strip().lower().encode(), config.ADMIN_EMAIL.encode())
     return password_ok and email_ok
