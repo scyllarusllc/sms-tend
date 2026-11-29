@@ -365,6 +365,7 @@ class MainActivity : Activity() {
                     main.post {
                         result.onSuccess { token ->
                             settings.serverUrl = address; settings.token = token
+                            ReadSyncJob.schedule(this); SyncService.apply(this)   // live sync and read marks start now
                             showPage()
                             syncStatus?.text = "Signed in."
                             withUploadConsent { syncAll() }   // first sign-in: show what is uploaded, then send everything
@@ -394,6 +395,7 @@ class MainActivity : Activity() {
                 httpsProblem(address)?.let { syncStatus?.text = it; return@button }
                 if (token.text.isBlank()) { syncStatus?.text = "Paste the sync token."; return@button }
                 settings.serverUrl = address; settings.token = token.text.toString()
+                ReadSyncJob.schedule(this); SyncService.apply(this)
                 useToken = false; showPage()
                 withUploadConsent { syncAll() }
             }, 16)
