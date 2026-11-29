@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KEYS = ('SMS_TEND_ORIGIN', 'SMS_TEND_ADMIN_EMAIL', 'SMS_TEND_ADMIN_PASSWORD_HASH',
         'SMS_TEND_GOOGLE_CLIENT_ID', 'SMS_TEND_GOOGLE_CLIENT_SECRET', 'SMS_TEND_DB',
-        'SMS_TEND_DEVICE_TOKEN', 'SMS_TEND_GOOGLE_EMAILS')
+        'SMS_TEND_DEVICE_TOKEN', 'SMS_TEND_GOOGLE_EMAILS', 'SMS_TEND_STATS_KEY')
 
 
 def read_config(path: Path = ROOT / '.env') -> dict[str, str]:
@@ -36,4 +36,8 @@ DEVICE_TOKEN = CONFIG.get('SMS_TEND_DEVICE_TOKEN', '')
 # Google addresses that may sign in with Google: the admin email, plus any extra comma-separated addresses (for example
 # a demo site whose password login belongs to a reviewer account, while its owner signs in with Google).
 GOOGLE_EMAILS = frozenset(e.strip().lower() for e in [ADMIN_EMAIL, *CONFIG.get('SMS_TEND_GOOGLE_EMAILS', '').split(',')] if e.strip())
+# Optional page-view counting with statistics.diy (cookieless; honours Do Not Track and Global Privacy Control).
+# Off unless set. Only public pages for visitors who are not signed in load it: pages with messages never do.
+STATS_KEY = CONFIG.get('SMS_TEND_STATS_KEY', '').strip()
+STATS_ORIGIN = 'https://statistics.diy'
 GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_EMAILS)

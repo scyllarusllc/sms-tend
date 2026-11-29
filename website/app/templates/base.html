@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/static/vendor/fontawesome/css/regular.min.css">
   <link rel="stylesheet" href="/static/vendor/fontawesome/css/brands.min.css">
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+  {% if stats_key and not signed_in %}<script defer src="https://statistics.diy/assets/statistics_diy/js/tracker.js" data-key="{{ stats_key }}"></script>{% endif %}
   {% block head %}{% endblock %}
 </head>
 <body>

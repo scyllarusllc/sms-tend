@@ -11,14 +11,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api, pages
+from . import api, config, pages
 from .db import connect
 
 HERE = Path(__file__).parent
 
-# No inline scripts, no inline styles, no CDN: every asset is served from this origin.
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
-       "form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+# No inline scripts, no inline styles, no CDN: every asset is served from this origin, except the statistics.diy
+# counter when SMS_TEND_STATS_KEY is set (its script, and the page view it posts).
+_STATS = ' ' + config.STATS_ORIGIN if config.STATS_KEY else ''
+CSP = (f"default-src 'self'; script-src 'self'{_STATS}; style-src 'self'; img-src 'self' data:; font-src 'self'; "
+       f"connect-src 'self'{_STATS}; form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 
 
 class Assets(StaticFiles):

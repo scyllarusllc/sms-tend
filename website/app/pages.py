@@ -30,6 +30,7 @@ def asset(path: str) -> str:
 
 
 templates.env.globals['asset'] = asset
+templates.env.globals['stats_key'] = config.STATS_KEY
 router = APIRouter()
 
 # (href, label, Font Awesome icon, needs sign-in). The header lists these; the active one is highlighted.

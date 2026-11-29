@@ -6,6 +6,7 @@
   <section class="panel mt-6 space-y-3 text-slate-700">
     <p>This site stores the SMS messages that your own phones upload: sender or recipient number, message text, time, and the phone's model name. They are kept in a SQLite file on the server that runs this site until you delete that file. Nothing is sent to any third party.</p>
     <p>SMS often contain one-time codes and other private information. Run this site only on a server you control, over HTTPS, with a long random device token.</p>
+    {% if stats_key %}<p>Public pages (home, sign-in, privacy) count visits with statistics.diy: the page path, the referring page, your time zone and a random visitor number kept in your browser for 90 days. No cookies, and nothing is counted if your browser asks not to be tracked (Do Not Track or Global Privacy Control). Pages you see after signing in, including your messages, are never counted.</p>{% endif %}
     <p>This site sets one session cookie when you sign in. It is HttpOnly, is not readable by scripts and is removed when you sign out. If Google sign-in is turned on, Google learns that you signed in here.</p>
   </section>
 </div>
