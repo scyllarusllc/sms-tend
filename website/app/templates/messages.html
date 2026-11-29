@@ -5,7 +5,7 @@
     <div>
       <p class="eyebrow">Messages</p>
       <h1>Synced SMS</h1>
-      <p class="intro-copy">Messages your phones uploaded. Conversations shows one row per number; Messages shows every SMS, newest first. To see numbers grouped by sender, open Contacts. Refreshes every 30 seconds.</p>
+      <p class="intro-copy">Messages your phones uploaded. Conversations: one row per number, like your phone. People: one row per sender, all their numbers in one timeline. Messages: every SMS, newest first. Refreshes every 30 seconds.</p>
     </div>
     <div class="flex items-end gap-2">
       <div class="search-box"><label for="search" class="sr-only">Search</label><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="search" type="search" placeholder="Search, or topic:money" autocomplete="off" title="Words match names, numbers and text. topic:code, topic:money, topic:delivery … show one topic."></div>
@@ -17,6 +17,7 @@
   {% endif %}
   <div class="view-tabs mb-4" role="group" aria-label="Show messages as">
     <button id="view-people" type="button" aria-pressed="true" title="One row per number you text with"><i class="fa-regular fa-comments" aria-hidden="true"></i>Conversations</button>
+    <button id="view-senders" type="button" aria-pressed="false" title="One row per sender: the numbers of one contact, or of one 【signature】 like 腾讯云, together in one timeline"><i class="fa-solid fa-people-group" aria-hidden="true"></i>People</button>
     <button id="view-messages" type="button" aria-pressed="false" title="Every SMS, newest first"><i class="fa-regular fa-message" aria-hidden="true"></i>Messages</button>
   </div>
 
@@ -33,7 +34,7 @@
 
   <div id="people-view" class="people-layout">
     <section class="panel min-w-0">
-      <div class="panel-heading"><h3><i class="fa-regular fa-comments text-indigo-500" aria-hidden="true"></i>Conversations</h3><span id="people-count" class="panel-caption"></span></div>
+      <div class="panel-heading"><h3 id="list-title"><i class="fa-regular fa-comments text-indigo-500" aria-hidden="true"></i>Conversations</h3><span id="people-count" class="panel-caption"></span></div>
       <div class="people-tools mb-3">
         <button id="filter-unread" type="button" aria-pressed="false" title="Only conversations with unread messages; a conversation you have read fades out"><i class="fa-regular fa-envelope" aria-hidden="true"></i>Unread</button>
         <button id="mark-all-read" type="button" hidden><i class="fa-solid fa-check-double" aria-hidden="true"></i><span>Mark all as read</span></button>
@@ -50,6 +51,7 @@
         <button id="conversation-close" type="button" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="sr-only">Close</span></button></div>
       </div>
       <p id="person-history" class="person-history"></p>
+      <div id="number-chips" class="number-chips" role="group" aria-label="Numbers" hidden></div>
       <ol id="bubbles" class="bubbles"></ol>
       <div id="conversation-reply" class="mt-4 border-t border-slate-100 pt-4"></div>
     </section>

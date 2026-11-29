@@ -139,8 +139,13 @@ class MainActivity : Activity() {
             c.add(button("Allow", true) { askMissing() }, 14)
             return
         }
-        val search = input("Search or type a number", query, InputType.TYPE_CLASS_TEXT)
+        val search = input("Search, or type a name or number", query, InputType.TYPE_CLASS_TEXT)
         content.add(search, 20)
+        content.add(text("New message: choose a contact  ›", 14f, true, MINT).apply {
+            setPadding(dp(4), dp(10), dp(4), dp(2))
+            contentDescription = "New message: choose a contact"
+            setOnClickListener { pickContact() }
+        }, 4)
         filters = row().also { content.add(it, 14) }
         section(content, "Conversations", 20)
         list = column().also { content.add(it, 0) }
@@ -242,6 +247,11 @@ class MainActivity : Activity() {
         val number = query.trim()
         if (number.count(Char::isDigit) >= 3 && number.all { it.isDigit() || it in "+ ()-." }) {
             box.add(button("New message to $number  ›", true) { startActivity(ThreadActivity.intent(this, 0, number)) }, 12)
+        } else if (number.length >= 2) {
+            // Typing a name: the phone's contacts that match, to start a new message (needs the contacts permission).
+            contactMatches(number).forEach { (name, phone) ->
+                box.add(button("$name · $phone  ›", false) { startActivity(ThreadActivity.intent(this, 0, phone)) }, 10)
+            }
         }
         matches.take(shown).forEach { c ->
             val card = conversationCard(c)
@@ -584,8 +594,44 @@ class MainActivity : Activity() {
         if (code == REQUEST_PERMISSIONS) { SyncService.apply(this); showPage() }
     }
 
+    /** Up to 5 phone contacts whose name (or number) matches, as (name, number). Empty without the contacts permission. */
+    private fun contactMatches(q: String): List<Pair<String, String>> {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val uri = Uri.withAppendedPath(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(q))
+        val out = mutableListOf<Pair<String, String>>()
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
+                while (c.moveToNext() && out.size < 5) {
+                    val name = c.getString(0).orEmpty(); val phone = c.getString(1).orEmpty()
+                    if (phone.isNotBlank() && out.none { it.second.filter(Char::isDigit) == phone.filter(Char::isDigit) }) out += name to phone
+                }
+            }
+        } catch (e: Exception) { android.util.Log.w("SmsTend", "Contact search failed", e) }
+        return out
+    }
+
+    /** The system's contact picker: works without the contacts permission (Android grants access to the picked one). */
+    private fun pickContact() {
+        try {
+            startActivityForResult(Intent(Intent.ACTION_PICK).setType(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE), REQUEST_CONTACT)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, "No contacts app found. Type the number instead.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CONTACT && resultCode == RESULT_OK) {
+            val phone = data?.data?.let { uri ->
+                try {
+                    contentResolver.query(uri, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                } catch (e: Exception) { null }
+            }
+            if (!phone.isNullOrBlank()) startActivity(ThreadActivity.intent(this, 0, phone))
+            return
+        }
         if (requestCode == DefaultSmsApp.REQUEST) {
             if (SmsStore.isDefault(this)) { askMissing(); SyncService.apply(this) }   // contacts and notifications, now that it is the SMS app
             showPage()
@@ -596,6 +642,7 @@ class MainActivity : Activity() {
         const val EXTRA_TAB = "tab"
         private const val PAGE = 60
         private const val REQUEST_PERMISSIONS = 1
+        private const val REQUEST_CONTACT = 2
         private val REQUIRED = listOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS)
         // Asked for too, but optional: contact names (read, and write the names saved on the website) and notifications.
         private val PERMISSIONS = (REQUIRED + Manifest.permission.READ_CONTACTS + Manifest.permission.WRITE_CONTACTS +

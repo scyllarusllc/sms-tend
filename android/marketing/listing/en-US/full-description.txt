@@ -4,7 +4,8 @@ YOUR SMS APP
 • Conversations with unread counts, search and a reply box
 • New message notifications, and quick reply from the call screen
 • Unread filter, "Mark all read", and long-press to mark a conversation read or unread
-• Start a new message by typing a number
+• Start a new message by typing a name or number, or by choosing a contact
+• Add a new number to your contacts straight from its conversation
 
 ALSO ON YOUR COMPUTER (OPTIONAL)
 Run the free SMS Tend website on your own server, then sign in from the app with the website's address, email and password:

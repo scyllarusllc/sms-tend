@@ -1,9 +1,15 @@
 'use strict';
-// Messages page. Two views, like Inbox Tend: People (one row per person, the default) and Messages (every SMS).
+// Messages page. Three views: Conversations (one row per number, like the phone; view 'people', the default),
+// People (one row per sender: the numbers of one contact or one 【signature】 together; view 'senders') and Messages
+// (every SMS). A sender's key is 'g:' + person id; its timeline merges the conversations of all its numbers.
 // Everything is built with textContent (el()): SMS text and contact names are untrusted.
 const search = document.getElementById('search');
 const refreshButton = document.getElementById('refresh');
-const tabs = {people: document.getElementById('view-people'), messages: document.getElementById('view-messages')};
+const tabs = {people: document.getElementById('view-people'), senders: document.getElementById('view-senders'),
+              messages: document.getElementById('view-messages')};
+const grouped = () => view === 'senders';
+const isSender = key => typeof key === 'string' && key.startsWith('g:');
+let numberFilter = '';   // in a sender's timeline: '' = all numbers, or one number's key
 let view = 'people', personKey = null, loading = false;
 // Unread filter (People view), remembered in this browser like Inbox Tend.
 const unreadKey = 'smstend-people-unread';
@@ -60,7 +66,8 @@ function personRow(p) {
   snippet.append(p.last.body.replace(/\s+/g, ' '));
   const main = el('span', undefined, 'person-main');
   main.append(top);
-  if (p.name) main.append(el('span', p.address, 'person-number'));
+  if (p.numbers && p.numbers.length > 1) main.append(el('span', p.numbers.length + ' numbers', 'person-number'));
+  else if (p.name) main.append(el('span', p.address, 'person-number'));
   main.append(snippet);
   if (search.value.trim() && p.matches) main.append(el('span', p.matches + (p.matches === 1 ? ' match' : ' matches'), 'person-number'));
   row.append(avatar(p), main);
@@ -71,13 +78,32 @@ function personRow(p) {
   return wrap;
 }
 
+// People view: conversations grouped by sender (person.id from /api/people), newest first. Totals add up.
+function groupSenders(conversations) {
+  const byId = new Map();
+  for (const c of conversations) {
+    const id = c.person ? c.person.id : 'key:' + c.key;
+    let g = byId.get(id);
+    if (!g) {
+      g = {key: 'g:' + id, name: (c.person && c.person.name) || c.name, address: c.address, kind: c.kind, numbers: [],
+           count: 0, received: 0, sent: 0, unread: 0, matches: 0, first: c.first, last: c.last, topics: []};
+      byId.set(id, g);
+    }
+    g.numbers.push(c);
+    g.count += c.count; g.received += c.received; g.sent += c.sent; g.unread += c.unread; g.matches += c.matches || 0;
+    g.first = Math.min(g.first, c.first);
+    for (const t of c.topics || []) if (!g.topics.includes(t) && g.topics.length < 3) g.topics.push(t);
+  }
+  return [...byId.values()];
+}
+
 // Shown in the list: with "Unread" on, people with unread messages, the open person, and read people still fading.
 const visible = p => !onlyUnread || p.unread > 0 || p.key === personKey || lingering.has(p.key);
 
 async function loadPeople() {
   const q = search.value.trim();
   const data = await request('/api/people' + (q ? '?q=' + encodeURIComponent(q) : ''));
-  people = data.people;
+  people = grouped() ? groupSenders(data.people) : data.people;
   renderPeople(q, data.unread);
   if (personKey) await loadConversation();
 }
@@ -97,8 +123,11 @@ function renderPeople(q = search.value.trim(), unread = people.reduce((n, p) => 
   }
   document.getElementById('people').replaceChildren(...sections.flatMap(s => [el('h4', s.label, 'day-label'), s.list]));
   document.getElementById('people-empty').hidden = shown.length > 0;
-  document.querySelector('#people-empty span').textContent = onlyUnread ? 'Nothing unread.' : 'No conversations yet.';
-  document.getElementById('people-count').textContent = shown.length + (shown.length === 1 ? ' conversation' : ' conversations') +
+  const noun = grouped() ? ['person', 'people'] : ['conversation', 'conversations'];
+  document.querySelector('#people-empty span').textContent = onlyUnread ? 'Nothing unread.' : 'No ' + noun[1] + ' yet.';
+  document.getElementById('list-title').replaceChildren(el('i', undefined, (grouped() ? 'fa-solid fa-people-group' : 'fa-regular fa-comments') + ' text-indigo-500'),
+                                                        grouped() ? 'People' : 'Conversations');
+  document.getElementById('people-count').textContent = shown.length + ' ' + noun[shown.length === 1 ? 0 : 1] +
     (q ? ' matching' : '') + (unread ? ' · ' + unread + ' unread' : '');
   const markAll = document.getElementById('mark-all-read');
   markAll.hidden = !unread || Boolean(q);
@@ -112,7 +141,7 @@ function retire(key) {
   const row = () => document.querySelector(`.person-wrap[data-key="${CSS.escape(key)}"]`);
   const eligible = () => {
     const p = people.find(x => x.key === key);
-    return onlyUnread && view === 'people' && key !== personKey && (!p || !p.unread) && row() !== null;
+    return onlyUnread && view !== 'messages' && key !== personKey && (!p || !p.unread) && row() !== null;
   };
   if (!eligible()) { lingering.delete(key); return; }
   lingering.add(key);
@@ -139,13 +168,15 @@ function leavePerson(previous) {   // Called when the open person changes or clo
 async function markRead(key) {
   const p = people.find(x => x.key === key);
   const before = p ? p.unread : 0;
-  if (p) { p.unread = 0; renderPeople(); }
-  try { await request('/api/people/read', 'POST', {key, read: true}); }
+  const keys = isSender(key) ? (p ? p.numbers.filter(n => n.unread).map(n => n.key) : []) : [key];
+  if (p) { p.unread = 0; (p.numbers || []).forEach(n => { n.unread = 0; }); renderPeople(); }
+  try { for (const k of keys) await request('/api/people/read', 'POST', {key: k, read: true}); }
   catch (error) { if (p) { p.unread = before; renderPeople(); } notify(error.message, true); }
 }
 
 async function openPerson(key) {
   const previous = personKey;
+  if (key !== previous) numberFilter = '';
   personKey = key;
   leavePerson(previous);
   history.replaceState(null, '', '#p=' + encodeURIComponent(key));
@@ -206,6 +237,9 @@ function renderTopicChips() {
 }
 
 async function loadConversation() {
+  if (isSender(personKey)) return loadSender();
+  document.getElementById('number-chips').hidden = true;
+  document.querySelector('#conversation-reply .reply-choose')?.remove();
   let data;
   try { data = await request('/api/people/conversation?key=' + encodeURIComponent(personKey)); }
   catch (error) { closePerson(); throw error; }
@@ -274,6 +308,116 @@ async function loadConversation() {
   if (p.unread) markRead(p.key);   // Opening a conversation reads it, like Inbox Tend.
 }
 
+// People view: one sender, all their numbers. Each number's conversation is loaded and merged into one timeline.
+function bubble(m, numberLabel) {
+  const item = el('li', undefined, 'bubble ' + (m.type === 'sent' ? 'bubble-sent' : 'bubble-received') + (m.unread ? ' bubble-unread' : ''));
+  const meta = el('div', undefined, 'bubble-meta');
+  meta.append(timeEl(m.timestamp));
+  if (numberLabel) { const n = el('span', undefined, 'bubble-number'); n.append(icon('phone'), numberLabel); n.title = 'Number'; meta.append(n); }
+  const device = deviceEl(m.deviceId);
+  if (device) meta.append(device);
+  const topics = m.type === 'sent' ? null : topicIcons(m.topics, pickTopic);
+  if (topics) meta.append(topics);
+  item.append(withLinks('p', m.body, 'bubble-body'), meta);
+  return item;
+}
+
+async function loadSender() {
+  let g = people.find(x => x.key === personKey);
+  if (!g) {   // opened from a link before the list was grouped
+    const data = await request('/api/people');
+    g = groupSenders(data.people).find(x => x.key === personKey);
+    if (!g) { closePerson(); throw Error('This sender is not in your messages any more.'); }
+  }
+  const parts = await Promise.all(g.numbers.map(n => request('/api/people/conversation?key=' + encodeURIComponent(n.key))));
+  const many = parts.length > 1;
+  const messages = [], replies = [];
+  parts.forEach(d => {
+    d.messages.forEach(m => messages.push({...m, number: d.person.key, address: d.person.address}));
+    d.replies.forEach(r => replies.push({...r, number: d.person.key}));
+  });
+  messages.sort((a, b) => a.timestamp - b.timestamp);
+  const allSaved = parts.every(d => d.person.saved);
+
+  document.getElementById('person-name').textContent = g.name || g.address;
+  document.getElementById('person-number').textContent = many ? parts.map(d => d.person.address).join(' · ') : (g.name ? g.address : '');
+  const history = document.getElementById('person-history');
+  const fact = (name, text) => { const s = el('span', undefined, 'fact'); s.append(icon(name), text); return s; };
+  history.replaceChildren(fact('calendar', 'Since ' + new Date(Math.min(...parts.map(d => d.person.first))).toLocaleDateString()),
+                          fact('comments', messages.length + (messages.length === 1 ? ' message' : ' messages')),
+                          fact('received', g.received + ' received'), fact('sent', g.sent + ' sent'));
+  if (many) history.append(fact('phone', parts.length + ' numbers'));
+  const about = topicIcons(g.topics, pickTopic);
+  if (about) history.append(about);
+  document.getElementById('person-avatar').replaceChildren(avatar(g));
+
+  // Number chips: All, or one number's messages.
+  const chips = document.getElementById('number-chips');
+  chips.hidden = !many;
+  if (many) {
+    const chip = (key, label, count) => {
+      const b = el('button', undefined, 'number-chip');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(numberFilter === key));
+      b.append(label, el('span', String(count), 'number-chip-count'));
+      b.addEventListener('click', () => { numberFilter = key; loadSender().catch(e => notify(e.message, true)); });
+      return b;
+    };
+    chips.replaceChildren(chip('', 'All numbers', messages.length),
+                          ...parts.map(d => chip(d.person.key, d.person.address, d.messages.length)));
+  }
+
+  const contactButton = document.getElementById('person-contact');
+  contactButton.replaceChildren(icon(allSaved ? 'user-pen' : 'user-plus'), allSaved ? 'Edit name' : (many ? 'Save as contact' : 'Add to contacts'));
+  contactButton.title = many ? 'One contact with all ' + parts.length + ' numbers' : 'Give this number a name';
+  contactButton.onclick = () => openContact(g.numbers[0].key, parts.map(d => d.person.address).join(' · '), g.name, allSaved && !many,
+                                            g.numbers.map(n => n.key));
+
+  const list = document.getElementById('bubbles');
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40 || list.dataset.key !== g.key + '|' + numberFilter;
+  const shown = numberFilter ? messages.filter(m => m.number === numberFilter) : messages;
+  const items = shown.map(m => bubble(m, many && !numberFilter ? m.address : ''));
+  for (const r of replies.filter(r => !numberFilter || r.number === numberFilter)) {
+    const item = el('li', undefined, 'bubble bubble-sent bubble-pending');
+    const meta = el('div', undefined, 'bubble-meta');
+    meta.append(statusBadge(r.status), timeEl(r.updatedAt));
+    item.append(withLinks('p', r.body, 'bubble-body'), meta);
+    if (r.error) item.append(el('p', r.error, 'message-error'));
+    items.push(item);
+  }
+  list.replaceChildren(...items);
+  list.dataset.key = g.key + '|' + numberFilter;
+  if (atBottom) list.scrollTop = list.scrollHeight;
+  document.getElementById('conversation').hidden = false;
+  document.getElementById('conversation-hint').hidden = true;
+
+  // Reply: to the chosen number, or the one this sender used most recently (numbers like "Bank" can't get replies).
+  const replyable = parts.filter(d => d.person.can_reply).sort((a, b) => b.person.last - a.person.last);
+  const box = document.getElementById('conversation-reply');
+  box.querySelector('.reply-choose')?.remove();
+  if (!replyable.length) { replyForm.hidden = true; }
+  else {
+    const preferred = replyable.find(d => d.person.key === numberFilter) || replyable.find(d => d.person.address === replyAddress) || replyable[0];
+    if (replyable.length > 1) {
+      const wrap = el('label', undefined, 'reply-choose');
+      wrap.append(el('span', 'Reply to', 'section-hint'));
+      const select = el('select');
+      for (const d of replyable) {
+        const o = el('option', d.person.address);
+        o.value = d.person.address;
+        o.selected = d === preferred;
+        select.append(o);
+      }
+      select.addEventListener('change', () => openReply(select.value, box, true));
+      wrap.append(select);
+      box.prepend(wrap);
+    }
+    if (replyAddress !== preferred.person.address || replyForm.hidden) openReply(preferred.person.address, box, false);
+  }
+  if (replies.some(r => r.status === 'queued' || r.status === 'sending')) watchOutbox();
+  if (g.unread) markRead(g.key);
+}
+
 // ---------------------------------------------------------------- Messages view
 function messageRow(m) {
   const item = el('li', undefined, m.unread ? 'message-item unread' : 'message-item');
@@ -319,7 +463,7 @@ async function load() {
   refreshButton.disabled = true;
   try {
     await sessionReady;
-    await (view === 'people' ? loadPeople() : loadMessages());
+    await (view === 'messages' ? loadMessages() : loadPeople());
   } catch (error) { notify(error.message, true); }
   finally { loading = false; refreshButton.disabled = false; }
 }
@@ -327,7 +471,8 @@ async function load() {
 function showView(next, save = true) {
   view = next;
   for (const [name, tab] of Object.entries(tabs)) tab.setAttribute('aria-pressed', String(name === view));
-  document.getElementById('people-view').hidden = view !== 'people';
+  document.getElementById('people-view').hidden = view === 'messages';
+  if (personKey && isSender(personKey) !== grouped()) closePerson();   // a number's conversation isn't a sender, and back
   document.getElementById('messages-view').hidden = view !== 'messages';
   replyForm.hidden = true;
   document.getElementById('messages-reply').hidden = true;
@@ -336,6 +481,7 @@ function showView(next, save = true) {
 }
 tabs.people.addEventListener('click', () => showView('people'));
 tabs.messages.addEventListener('click', () => showView('messages'));
+tabs.senders.addEventListener('click', () => showView('senders'));
 document.getElementById('conversation-close').addEventListener('click', closePerson);
 
 const unreadButton = document.getElementById('filter-unread');
@@ -375,7 +521,7 @@ function openReply(address, container, focus) {
   container.append(replyForm);
   container.hidden = false;
   replyForm.hidden = false;
-  document.getElementById('reply-cancel').hidden = view === 'people';   // In a conversation the box simply stays.
+  document.getElementById('reply-cancel').hidden = view !== 'messages';   // In a conversation the box simply stays.
   countReply();
   if (focus) { container.scrollIntoView({block: 'nearest'}); replyBody.focus(); }
 }
@@ -438,7 +584,7 @@ async function loadOutbox() {
     const {replies} = await request('/api/outbox?limit=20');
     const pending = replies.filter(r => r.status === 'queued' || r.status === 'sending');
     // In People view the conversation shows its own replies; the panel lists only what is still on its way.
-    const shown = view === 'people' ? pending : replies;
+    const shown = view !== 'messages' ? pending : replies;
     document.getElementById('outbox-panel').hidden = shown.length === 0;
     document.getElementById('outbox').replaceChildren(...shown.map(outboxRow));
     if (pending.length) watchOutbox();   // Watch closely until the phone reports back.
@@ -461,7 +607,7 @@ setInterval(() => { load(); loadOutbox(); }, 30000);
   if (hash.get('q')) { search.value = hash.get('q'); history.replaceState(null, '', location.pathname); }   // from the dashboard
   let saved = 'people';
   try { saved = (await request('/api/settings')).settings.messages_view; } catch (_) { /* keep the default */ }
-  showView(saved === 'messages' && !fromHash ? 'messages' : 'people', false);
+  showView(fromHash ? (isSender(fromHash) ? 'senders' : 'people') : (['messages', 'senders'].includes(saved) ? saved : 'people'), false);
   loadOutbox();
 })();
 
@@ -471,9 +617,10 @@ window.addEventListener('hashchange', () => {
   if (hash.get('q') !== null) {
     search.value = hash.get('q');
     history.replaceState(null, '', location.pathname);
-    if (view !== 'people') showView('people'); else load();
+    if (view === 'messages') showView('people'); else load();
   } else if (hash.get('p') && hash.get('p') !== personKey) {
-    if (view !== 'people') showView('people');
+    const want = isSender(hash.get('p')) ? 'senders' : 'people';
+    if (view !== want) showView(want);
     openPerson(hash.get('p'));
   }
 });
@@ -481,10 +628,11 @@ window.addEventListener('hashchange', () => {
 // ---------------------------------------------------------------- add to contacts (a name saved on the website)
 const contactDialog = document.getElementById('contact-dialog');
 const contactName = document.getElementById('contact-name');
-let contactKey = '';
+let contactKey = '', contactKeys = [];
 
-function openContact(key, address, name, saved) {
+function openContact(key, address, name, saved, keys = [key]) {
   contactKey = key;
+  contactKeys = keys;
   document.getElementById('contact-title').textContent = name ? 'Edit name' : 'Add to contacts';
   document.getElementById('contact-number').textContent = address;
   document.getElementById('contact-remove').hidden = !saved;
@@ -498,15 +646,20 @@ async function contactChanged(message) {
   contactDialog.close();
   notify(message);
   await load();
-  if (personKey === contactKey && view === 'people') await loadConversation();
+  if (personKey && (personKey === contactKey || isSender(personKey)) && view !== 'messages') await loadConversation();
 }
 
 document.getElementById('contact-cancel').addEventListener('click', () => contactDialog.close());
 document.getElementById('contact-form').addEventListener('submit', async event => {
   event.preventDefault();
   try {
-    const {contact} = await request('/api/contacts/' + encodeURIComponent(contactKey), 'PUT', {name: contactName.value});
-    await contactChanged('Saved ' + contact.name + ' to your contacts.');
+    if (contactKeys.length > 1) {   // one contact with several numbers
+      const {contact} = await request('/api/people/contact', 'PUT', {keys: contactKeys, name: contactName.value});
+      await contactChanged('Saved ' + contact.name + ' with ' + contact.keys.length + ' numbers.');
+    } else {
+      const {contact} = await request('/api/contacts/' + encodeURIComponent(contactKey), 'PUT', {name: contactName.value});
+      await contactChanged('Saved ' + contact.name + ' to your contacts.');
+    }
   } catch (error) { notify(error.message, true); }
 });
 document.getElementById('contact-remove').addEventListener('click', async () => {

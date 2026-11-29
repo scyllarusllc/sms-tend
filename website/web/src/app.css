@@ -205,6 +205,16 @@
   .bubble .message-time { @apply mt-1 block text-[0.7rem]; }
   .bubble-meta { @apply mt-1 flex items-center gap-2; }
   .bubble-meta .message-time { @apply mt-0; }
+  /* People view: which number a bubble came from, and chips to show one number */
+  .bubble-number { @apply inline-flex items-center gap-1 text-[0.7rem] text-slate-500; }
+  .bubble-number i { @apply text-[0.6rem]; }
+  .bubble-sent .bubble-number { @apply text-indigo-100; }
+  .number-chips { @apply mb-3 flex flex-wrap gap-2; }
+  .number-chip { @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-none; }
+  .number-chip[aria-pressed="true"] { @apply border-indigo-300 bg-indigo-50 text-indigo-700; }
+  .number-chip-count { @apply rounded-full bg-slate-100 px-1.5 text-[0.65rem] text-slate-500; }
+  .reply-choose { @apply mb-3 flex items-center gap-2 text-sm; }
+  .reply-choose select { @apply w-auto; }
   /* The phone an SMS went through */
   .message-device { @apply inline-flex min-w-0 max-w-[14rem] items-center gap-1 truncate text-xs text-slate-500; }
   .message-device i { @apply shrink-0 text-[0.7rem]; }

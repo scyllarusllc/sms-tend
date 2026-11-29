@@ -31,6 +31,7 @@ class ThreadActivity : Activity() {
     private var items = emptyList<SmsMessageData>()
     private lateinit var list: ListView
     private lateinit var title: TextView
+    private lateinit var addContact: TextView
     private lateinit var number: TextView
     private lateinit var input: EditText
     private lateinit var send: TextView
@@ -71,10 +72,14 @@ class ThreadActivity : Activity() {
         title = text("", 20f, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         number = text("", 12f, false, MUTED)
         val names = column().apply { addView(title); addView(number) }
+        // A number without a contact: open the system's "new contact" screen with the number filled in. No contacts
+        // permission is needed; the contacts app does the saving.
+        addContact = button("Add contact", false) { addToContacts() }.apply { visibility = View.GONE }
         val top = row().apply {
             setPadding(dp(16), dp(12), dp(16), dp(12))
             addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(names, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
+            addView(addContact, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(10) })
         }
         list = ListView(this).apply {
             adapter = this@ThreadActivity.adapter
@@ -123,15 +128,33 @@ class ThreadActivity : Activity() {
             threadId = intent.getLongExtra(EXTRA_THREAD, 0)
         }
         if (threadId == 0L && address.isNotEmpty()) threadId = try { SmsStore.threadIdFor(this, address) } catch (e: Exception) { 0 }
+        showName()
+        load()
+    }
+
+    private fun showName() {
         val name = ContactNames(this).nameFor(address)
         title.text = name.ifEmpty { address.ifEmpty { "New message" } }
         number.text = if (name.isNotEmpty()) address else if (SmsStore.isDefault(this)) "SMS" else "SMS · sent with this phone's SIM"
-        load()
+        addContact.visibility = if (name.isEmpty() && address.count(Char::isDigit) >= 3) View.VISIBLE else View.GONE
+    }
+
+    private fun addToContacts() {
+        val intent = Intent(android.provider.ContactsContract.Intents.Insert.ACTION)
+            .setType(android.provider.ContactsContract.RawContacts.CONTENT_TYPE)
+            .putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, address)
+            .putExtra(android.provider.ContactsContract.Intents.Insert.PHONE_TYPE,
+                android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
+            .putExtra("finishActivityOnSaveCompleted", true)   // come back here after saving
+        try { startActivity(intent) } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, "No contacts app found.", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+        if (address.isNotEmpty() && ContactNames(this).cached(address) == "") { ContactNames.forget(address); showName() }   // back from "Add contact"
         load()
     }
 

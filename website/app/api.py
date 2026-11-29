@@ -396,13 +396,13 @@ def _short_text(value):
 
 
 def _messages_view(value):
-    if value not in ('people', 'messages'):
-        raise ValueError('Must be people or messages')
+    if value not in ('people', 'senders', 'messages'):
+        raise ValueError('Must be people, senders or messages')
     return value
 
 
 SETTINGS = {'display_name': ('', _short_text),
-            'messages_view': ('people', _messages_view)}   # Messages page: one row per person (default) or per message.
+            'messages_view': ('people', _messages_view)}   # Messages page: conversations (default), senders or messages.
 
 
 def stored_settings(db) -> dict:
