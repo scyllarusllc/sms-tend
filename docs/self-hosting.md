@@ -25,13 +25,14 @@ providers also in their firewall / security group). Caddy uses them to get a fre
 
 ## A. One command (Ubuntu / Debian)
 
+Log in to your server (`ssh you@your-server`) and run, with your own domain:
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh -o install.sh
-sudo bash install.sh --domain sms.example.com --email you@example.com
+curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh | sudo bash -s -- --domain sms.example.com
 ```
 
-It installs Git, Python and Caddy, puts the code in `/opt/sms-tend`, asks you for an admin password, starts the
-website as the `sms-tend` systemd service, and serves it over HTTPS. At the end it prints:
+It asks for your email and a password (twice), installs Git, Python and Caddy, puts the code in `/opt/sms-tend`,
+starts the website as the `sms-tend` systemd service and serves it over HTTPS. At the end it prints:
 
 ```
 In the SMS Tend app, Sync tab:
@@ -39,11 +40,15 @@ In the SMS Tend app, Sync tab:
   Sync token   Xy7…(43 characters)
 ```
 
-Updating later: run the same command again. It pulls the new code and keeps your settings (`/opt/sms-tend/website/.env`)
-and messages (`/opt/sms-tend/website/data/`).
-
-If the server already runs Caddy with other sites, the script adds `import /etc/caddy/sms-tend.caddy` to your Caddyfile
-(after saving a copy as `Caddyfile.before-sms-tend`) and leaves your sites alone.
+- **Update**: run the same command again. It pulls the new code and keeps your settings (`website/.env`) and messages
+  (`website/data/`).
+- **See first what it would do**: add `--dry-run` at the end; nothing is changed.
+- **Several sites on one server**, or a server that already runs other things: each domain gets its own service,
+  folder, system user and port. If `sms-tend` is taken, the next site is called `sms-tend-<first part of the domain>`
+  (e.g. `/opt/sms-tend-mysms`, service `sms-tend-mysms`) on the first free port from 8120. Choose yourself with
+  `--name` and `--port`.
+- **Existing Caddy sites are left alone**: the script writes `/etc/caddy/<name>.caddy` and adds one `import` line to
+  your Caddyfile, after saving a copy as `Caddyfile.before-<name>`. If Caddy rejects the result, the copy is put back.
 
 ## B. Docker
 
@@ -95,7 +100,7 @@ Live sync, replies from the website, read sync and contacts are part of SMS Tend
 | `SMS_TEND_GOOGLE_EMAILS` | Optional: more Google addresses allowed to sign in (comma separated). |
 | `SMS_TEND_DB` | Where the SQLite file lives (default `data/sms-tend.sqlite3`; Docker: `/data/sms-tend.sqlite3`). |
 
-Restart after changing it: `sudo systemctl restart sms-tend` (A, C) or `docker compose up -d` (B).
+Restart after changing it: `sudo systemctl restart sms-tend` (A, C; or the name the installer printed, e.g. `sms-tend-mysms`) or `docker compose up -d` (B).
 
 ## Keep it safe
 

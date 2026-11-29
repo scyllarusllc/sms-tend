@@ -66,13 +66,16 @@ addresses. Details: [website/README.md](website/README.md) · [android/README.md
 
 ## Run your own website
 
-**Step-by-step guide: [docs/self-hosting.md](docs/self-hosting.md)** (a VPS and a domain, about 15 minutes). Three ways:
+You need a server (Ubuntu or Debian) and a domain pointing at it. Then one command, with your domain:
 
 ```bash
-# A. One command on Ubuntu / Debian (Python + Caddy + systemd):
-curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh -o install.sh
-sudo bash install.sh --domain sms.example.com --email you@example.com
+curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh | sudo bash -s -- --domain sms.example.com
 ```
+
+It asks for your email and a password, sets up the website with HTTPS, and prints the address and sync token for the
+app. Run it again to update. Add `--dry-run` to only see what it would do. Several sites can share one server.
+
+**Step-by-step guide: [docs/self-hosting.md](docs/self-hosting.md)** (DNS, firewall, troubleshooting). Other ways:
 
 ```bash
 # B. Docker (website + Caddy with automatic HTTPS):

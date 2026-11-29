@@ -40,5 +40,19 @@
       </figure>
     </div>
   </section>
+  <section class="own panel" aria-labelledby="own-heading">
+    <h2 id="own-heading" class="screens-heading flex items-center gap-2"><i class="fa-solid fa-server text-indigo-500" aria-hidden="true"></i>Run your own</h2>
+    <p class="mt-1 text-slate-600">This is a demo. Your messages belong on your own server: a small VPS (Ubuntu or Debian) and a domain are enough.</p>
+    <ol class="own-steps">
+      <li><strong>Point your domain at the server</strong>: a DNS A record, e.g. <code>sms.example.com</code> → your server’s IP. Open ports 80 and 443.</li>
+      <li><strong>Run one command on the server</strong>, with your domain. It asks for your email and a password, then sets up the website with HTTPS:
+        <pre class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/scyllarusllc/sms-tend/main/website/deploy/install.sh | sudo bash -s -- --domain sms.example.com</code></pre>
+      </li>
+      <li><strong>In the SMS Tend app</strong>, Sync tab: enter your website address and the sync token the command printed.</li>
+    </ol>
+    <p class="mt-4 text-sm text-slate-600">Run the same command again to update. Docker, other setups and troubleshooting:
+      <a class="text-indigo-600 underline" href="https://github.com/scyllarusllc/sms-tend/blob/main/docs/self-hosting.md" rel="noopener">self-hosting guide</a> ·
+      <a class="text-indigo-600 underline" href="https://github.com/scyllarusllc/sms-tend" rel="noopener">source code</a></p>
+  </section>
 </div>
 {% endblock %}
