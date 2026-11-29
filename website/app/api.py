@@ -320,6 +320,32 @@ def save_contact(key: str, body: ContactIn, _session: dict = Depends(require_csr
     return {'contact': {'key': key, 'name': name}}
 
 
+class PersonContactIn(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=50, description='the numbers (person keys) of one person')
+    name: str = Field(max_length=64)
+
+
+@router.put('/api/people/contact')
+def save_person_contact(body: PersonContactIn, _session: dict = Depends(require_csrf), db=Depends(get_db)):
+    """One contact with several numbers: save the same name for all of a person's numbers (e.g. 腾讯云 texting from
+    two numbers). The phones write them as one contact with several numbers; the People view groups them by name."""
+    name = ' '.join(body.name.split())
+    if not name:
+        raise HTTPException(400, 'name: write a name')
+    keys = list(dict.fromkeys(k.strip()[:128] for k in body.keys if k.strip()))
+    found = {k: people_mode.conversation(db, k) for k in keys}
+    missing = [k for k, f in found.items() if not f]
+    if missing:
+        raise HTTPException(404, 'No messages with ' + ', '.join(missing))
+    now = int(time.time() * 1000)
+    with db:   # one transaction: the phone sees all numbers of this contact in the same sync
+        db.executemany('INSERT INTO contacts(key,name,address,created_at,updated_at) VALUES (?,?,?,?,?) '
+                       "ON CONFLICT(key) DO UPDATE SET name=excluded.name,address=excluded.address,deleted=0,phone_status='',"
+                       'updated_at=excluded.updated_at',
+                       [(k, name, found[k]['person']['address'], now, now) for k in keys])
+    return {'contact': {'name': name, 'keys': keys}}
+
+
 @router.delete('/api/contacts/{key}')
 def remove_contact(key: str, _session: dict = Depends(require_csrf), db=Depends(get_db)):
     """Forget the saved name; the phone's contact name (if any) shows again."""

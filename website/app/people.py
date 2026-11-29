@@ -53,6 +53,39 @@ def _phone_contact(db: sqlite3.Connection, key: str) -> dict:
     return {'status': row['phone_status'], 'at': row['phone_at']} if row else None
 
 
+# Service SMS carry the sender's name as a signature: "【腾讯云】您的验证码…" (Chinese rules require it), or
+# "[Example Bank] …" in English. One company texts from many numbers; the signature tells they are one sender.
+SIGNATURE = (re.compile(r'^\s*【([^【】\n]{1,20})】'), re.compile(r'【([^【】\n]{1,20})】\s*$'),
+             re.compile(r'^\s*\[([^\[\]\n]{2,30})\]'))
+
+
+def signature(bodies: list[str]) -> str:
+    """The most common signature in these messages, or '' (a person without one, or too few signed messages)."""
+    counts: dict[str, int] = {}
+    for body in bodies:
+        for pattern in SIGNATURE:
+            m = pattern.search(body or '')
+            if m:
+                name = m.group(1).strip()
+                counts[name] = counts.get(name, 0) + 1
+                break
+    if not counts:
+        return ''
+    name, n = max(counts.items(), key=lambda kv: kv[1])
+    return name if n * 2 >= len([b for b in bodies if b]) or n >= 3 else ''
+
+
+def person_of(key: str, name: str, sign: str) -> dict:
+    """Who a conversation (one number) belongs to. Numbers with the same contact name, or with the same signature,
+    are one person: 【腾讯云】106817942805261 and 【腾讯云】106817942803121 are both 腾讯云. Give two numbers the
+    same name on the website to put them together by hand."""
+    if name:
+        return {'id': 'name:' + ' '.join(name.lower().split()), 'name': name}
+    if sign:
+        return {'id': 'sign:' + sign.lower(), 'name': sign}
+    return {'id': 'key:' + key, 'name': ''}
+
+
 def _like(q: str) -> str:
     return '%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
 
@@ -71,7 +104,7 @@ def list_people(db: sqlite3.Connection, q: str = '', unread_only: bool = False) 
         p = people.get(key)
         if p is None:
             p = people[key] = {'key': key, 'address': r['address'], 'name': '', 'count': 0, 'received': 0, 'sent': 0,
-                               'matches': 0, 'unread': 0, 'first': r['timestamp'], 'bodies': [], 'topic_hits': 0,
+                               'matches': 0, 'unread': 0, 'first': r['timestamp'], 'bodies': [], 'received_bodies': [], 'topic_hits': 0,
                                'last': {'body': r['body'], 'timestamp': r['timestamp'], 'type': r['type']}}
         if not p['name'] and r['name']:
             p['name'] = r['name']          # Newest contact name wins.
@@ -82,6 +115,8 @@ def list_people(db: sqlite3.Connection, q: str = '', unread_only: bool = False) 
         p['first'] = r['timestamp']
         if len(p['bodies']) < 30:
             p['bodies'].append(r['body'])   # newest 30: enough to know what someone writes about
+        if r['type'] != 'sent' and len(p['received_bodies']) < 30:
+            p['received_bodies'].append(r['body'])   # for the sender's 【signature】
         if topic and topic in topic_rules.topics_for(r['body']):
             p['topic_hits'] += 1
     saved = saved_names(db)
@@ -93,7 +128,10 @@ def list_people(db: sqlite3.Connection, q: str = '', unread_only: bool = False) 
                 p['matches'] = max(p['matches'], 1)   # found by the name you gave them
         if (q and not p['matches']) or (unread_only and not p['unread']) or (topic and not p['topic_hits']):
             continue
-        p['topics'] = topic_rules.main_topics(p.pop('bodies'))
+        bodies = p.pop('bodies')
+        p['signature'] = signature(p.pop('received_bodies'))
+        p['person'] = person_of(p['key'], p['name'], p['signature'])
+        p['topics'] = topic_rules.main_topics(bodies)
         p['last']['topics'] = topic_rules.topics_for(p['last']['body'])
         p['kind'] = sender_kind(p['key'], p['name'])
         if topic:

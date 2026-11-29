@@ -12,6 +12,10 @@
     </div>
   </section>
   <div class="contacts-tools mb-4">
+    <div class="view-tabs" role="group" aria-label="Group by">
+      <button type="button" data-group="people" aria-pressed="true" title="Numbers of one sender together: same contact name, or the same 【signature】 in their texts"><i class="fa-solid fa-people-group" aria-hidden="true"></i>People</button>
+      <button type="button" data-group="numbers" aria-pressed="false" title="One row per number"><i class="fa-solid fa-hashtag" aria-hidden="true"></i>Numbers</button>
+    </div>
     <div class="view-tabs" role="group" aria-label="Show">
       <button type="button" data-kind="" aria-pressed="true"><i class="fa-solid fa-users" aria-hidden="true"></i>All</button>
       <button type="button" data-kind="contact" aria-pressed="false"><i class="fa-solid fa-user" aria-hidden="true"></i>Contacts</button>
@@ -27,5 +31,14 @@
     <p id="contacts-empty" class="empty-state px-5" hidden><i class="fa-regular fa-face-meh" aria-hidden="true"></i>Nobody matches.</p>
   </section>
 </div>
+<dialog id="person-dialog" class="contact-dialog" aria-labelledby="person-title">
+  <form id="person-form" method="dialog" class="space-y-4">
+    <div class="flex items-center gap-3"><span class="avatar avatar-contact"><i class="fa-solid fa-address-card" aria-hidden="true"></i></span>
+      <div><h3 id="person-title">Save as contact</h3><p id="person-numbers" class="section-hint"></p></div></div>
+    <div><label for="person-name">Name</label><input id="person-name" type="text" maxlength="64" required autocomplete="off"></div>
+    <p class="section-hint">One contact with all these numbers. Shown on this website instead of the numbers; the Android app adds it to your phone as one contact (numbers the phone already has a contact for are left alone).</p>
+    <div class="flex items-center justify-end gap-2"><button id="person-cancel" type="button">Cancel</button><button type="submit" class="action"><i class="fa-solid fa-check" aria-hidden="true"></i>Save</button></div>
+  </form>
+</dialog>
 {% endblock %}
 {% block scripts %}<script src="{{ asset('js/contacts.js') }}" defer></script>{% endblock %}

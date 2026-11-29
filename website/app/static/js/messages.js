@@ -97,8 +97,8 @@ function renderPeople(q = search.value.trim(), unread = people.reduce((n, p) => 
   }
   document.getElementById('people').replaceChildren(...sections.flatMap(s => [el('h4', s.label, 'day-label'), s.list]));
   document.getElementById('people-empty').hidden = shown.length > 0;
-  document.querySelector('#people-empty span').textContent = onlyUnread ? 'Nothing unread.' : 'Nobody yet.';
-  document.getElementById('people-count').textContent = shown.length + (shown.length === 1 ? ' person' : ' people') +
+  document.querySelector('#people-empty span').textContent = onlyUnread ? 'Nothing unread.' : 'No conversations yet.';
+  document.getElementById('people-count').textContent = shown.length + (shown.length === 1 ? ' conversation' : ' conversations') +
     (q ? ' matching' : '') + (unread ? ' · ' + unread + ' unread' : '');
   const markAll = document.getElementById('mark-all-read');
   markAll.hidden = !unread || Boolean(q);
