@@ -9,7 +9,8 @@ app id 4975784092967506088, created 2026-11-27 as a free app, English (US).
 | Path | What | In Play Console |
 |---|---|---|
 | `listing/en-US/`, `listing/zh-CN/` | title (≤30), short (≤80) and full (≤4000) description, release notes | Grow users → Store listings → Default store listing (en-US text **saved as draft**; add zh-CN as a translation) |
-| `graphics/icon-512.png` | 512×512 icon (drawn from `res/drawable/ic_launcher.xml`) | App icon (upload by hand) |
+| `graphics/icon-512.png` | 512×512 icon of the version on Play now (dark bubble) | App icon (upload by hand) |
+| `graphics/next/icon-512.png`, `graphics/next/icon.svg` | **Next version's icon** (mint bubble, dark tick; already in `res/drawable/ic_launcher.xml`) | Upload with the next release; then use `next/icon.svg` as the website favicon |
 | `graphics/feature-graphic-1024x500.png` | feature graphic with the real inbox | Feature graphic (upload by hand) |
 | `graphics/screenshots/phone/1-4*.png` | 1080×2400 phone screenshots of the release build: Messages, a conversation, Sync, Phone | Phone screenshots (upload by hand) |
 | `policy/sms-permissions-declaration.md` | SMS permission declaration (default SMS handler) | App content → Sensitive permissions |

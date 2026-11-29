@@ -1,6 +1,6 @@
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="/" aria-label="SMS Tend home"><span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-feather"></i></span><span class="text-lg tracking-tight">SMS Tend</span></a>
+    <a class="brand" href="/" aria-label="SMS Tend home"><img class="brand-mark" src="{{ asset('icons/favicon.svg') }}" width="36" height="36" alt=""><span class="text-lg tracking-tight">SMS Tend</span></a>
     <nav class="primary-nav" aria-label="Main navigation">
       {% for href, label, icon, _needs_sign_in in nav %}
       <a class="nav-link" href="{{ href }}"{% if path == href %} aria-current="page"{% endif %}><i class="fa-solid {{ icon }}" aria-hidden="true"></i>{{ label }}</a>
