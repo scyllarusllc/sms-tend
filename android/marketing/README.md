@@ -73,6 +73,14 @@ screenshots on a real phone: its SMS are private.
    store graphics upload, SMS permissions and foreground service declarations (appear with the production release).
 8. **Trader status** for Scyllarus, LLC (Play Console banner, due February 2027).
 
+## Review status (2026-11-29)
+
+Resubmitted as one review: release **26112901** (email/password sign-in in the app), listing repositioned
+messaging-first ("SMS Tend: Private SMS & Web"; texts in `listing/`), reviewer sign-in details now include the
+password and need no token (Sync tab: https://smstend.com, reviewer@smstend.com, password), SMS declaration notes
+updated. The first submission (26112802) was withdrawn: its sign-in details had no password and still said
+PASTE_TOKEN_HERE. Managed publishing is off, so approval publishes to 178 countries/regions at once.
+
 Publishing: the organization account does not need the 12-tester / 14-day closed test; production can be used directly
 once the setup tasks above are complete.
 

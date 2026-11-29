@@ -20,8 +20,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // CalVer, like the publish-android convention: YYYY.M.D and YYMMDDxx (xx = release of the day).
-        versionCode = 26112802
-        versionName = "2026.11.28"
+        versionCode = 26112901
+        versionName = "2026.11.29"
         buildConfigField("String", "PRO_PRODUCT_ID", "\"pro_monthly\"")
     }
 

@@ -38,8 +38,9 @@ class SyncClient(private val settings: SyncSettings) {
                     val detail = conn.errorStream?.bufferedReader()?.readText().orEmpty()
                         .let { runCatching { JSONObject(it).let { j -> j.optString("error").ifEmpty { j.optString("detail") } } }.getOrNull().orEmpty() }
                     throw IllegalStateException(when {
+                        // 404: an SMS Tend website from before sign-in existed (or not an SMS Tend website at all).
+                        code == 404 -> "This website can't sign in yet. Update it (run the install command again), or use a sync token."
                         detail.isNotEmpty() -> detail
-                        code == 404 -> "This website does not support sign-in yet. Update it, or use a sync token."
                         else -> "The website answered HTTP $code."
                     })
                 }

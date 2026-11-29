@@ -1,1 +1,1 @@
-First release: messaging app with live sync to your own SMS Tend website, replies from the website, unread sync both ways, topics and contact names.
+First release: a private SMS app with optional sync to your own website. Sign in with your website's email and password.
