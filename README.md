@@ -112,5 +112,15 @@ sms-tend/
 └── ios/                SwiftUI app (Xcode project)
 ```
 
+## License
+
+SMS Tend is free software: the code is licensed under the **[GNU AGPL-3.0](LICENSE)**, with an additional permission
+to link the Android app with the Google Play Billing Library ([NOTICE](NOTICE)). In short: use it, change it and run
+it as you like; if you distribute a changed app, or run a changed website for other people, share your source code
+under the same license.
+
+The name "SMS Tend", its logo and icon, and smstend.com are trademarks of Scyllarus LLC and are not covered by the
+AGPL: a changed version you publish needs its own name and icon ([TRADEMARKS.md](TRADEMARKS.md)).
+
 Third-party licenses: [website/THIRD_PARTY_LICENSES.md](website/THIRD_PARTY_LICENSES.md).
 Privacy policy: https://scyllar.us/sms-tend/privacy/ · Contact: hey@scyllar.us · © 2026 Scyllarus LLC.

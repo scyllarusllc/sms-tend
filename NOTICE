@@ -1,0 +1,27 @@
+SMS Tend
+Copyright (C) 2026 Scyllarus LLC
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+General Public License as published by the Free Software Foundation, version 3 of the License (see LICENSE).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
+details.
+
+Additional permission under GNU AGPL version 3 section 7
+
+If you modify this program, or any covered work, by linking or combining it with the Google Play Billing Library
+(com.android.billingclient), or with other libraries of the Android SDK or Google Play services that are not
+available as source code (or a modified version of those libraries), containing parts covered by the terms of
+their own licenses, the licensors of this program grant you additional permission to convey the resulting work.
+Corresponding Source for a non-source form of such a combination shall not include the source code for the parts
+of those libraries used as well as that of the covered work.
+
+Trademarks
+
+The AGPL covers the code only. The name "SMS Tend", the SMS Tend logo and app icon, and the smstend.com domain are
+trademarks of Scyllarus LLC and are not licensed under the AGPL. See TRADEMARKS.md.
+
+Third-party components keep their own licenses: see website/THIRD_PARTY_LICENSES.md.
+
+Contact: hey@scyllar.us
