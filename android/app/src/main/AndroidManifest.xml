@@ -41,6 +41,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.APP_MESSAGING" />
             </intent-filter>
+            <!-- The QR code on the website's Settings page: smstend://connect?url=...&token=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="smstend" android:host="connect" />
+            </intent-filter>
         </activity>
 
         <!-- One conversation; also the "compose" screen a default SMS app must offer for sms:/smsto: links. -->

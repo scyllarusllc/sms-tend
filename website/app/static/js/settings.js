@@ -18,4 +18,15 @@ form.addEventListener('submit', async event => {
   finally { button.disabled = false; }
 });
 
+async function loadPairing() {
+  const image = document.getElementById('pairing-image'), message = document.getElementById('pairing-message');
+  try {
+    const data = await request('/api/pairing');
+    image.src = data.image; image.hidden = false;
+    message.hidden = !!data.secure;
+    if (!data.secure) message.textContent = 'This website is not on https://, so the Android app will only accept the code in a debug build.';
+  } catch (error) { message.textContent = error.message; }
+}
+
 load().catch(error => notify(error.message, true));
+loadPairing();

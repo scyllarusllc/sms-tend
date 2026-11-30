@@ -67,6 +67,7 @@ class MainActivity : Activity() {
         fitSystemBars(root)
         setContentView(root)
         showPage()
+        if (state == null) handleConnectLink(intent)
         // Google Play: SMS permissions only once SMS Tend is the default SMS app (the role brings them with it).
         if (SmsStore.isDefault(this)) askMissing()
         ReadSyncJob.schedule(this)
@@ -75,7 +76,32 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleConnectLink(intent)
         if (intent.hasExtra(EXTRA_TAB)) { selected = intent.getIntExtra(EXTRA_TAB, 0); showPage() }
+    }
+
+    /** smstend://connect?url=...&token=... : the QR code on the website's Settings page. Asks before saving anything. */
+    private fun handleConnectLink(link: Intent) {
+        val data = link.data ?: return
+        if (data.scheme != "smstend" || data.host != "connect") return
+        link.data = null   // handle each scan once, not again after a rotation
+        val url = data.getQueryParameter("url")?.trim()?.trimEnd('/').orEmpty()
+        val token = data.getQueryParameter("token")?.trim().orEmpty()
+        val allowed = url.startsWith("https://") || (BuildConfig.DEBUG && url.startsWith("http://"))
+        if (!allowed || token.isEmpty() || url.length > 300 || token.length > 300) {
+            android.widget.Toast.makeText(this, "This QR code is not a valid SMS Tend connection (it needs an https:// website).", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Connect to this website?")
+            .setMessage("$url\n\nThis phone will upload its messages there.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Connect") { _, _ ->
+                settings.serverUrl = url; settings.token = token
+                selected = 1; showPage(); SyncService.apply(this)
+                syncStatus?.text = "Connected. Tap Sync all SMS to upload your messages."
+            }
+            .show()
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", selected) }

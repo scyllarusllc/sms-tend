@@ -7,7 +7,9 @@ Validate with a whitelist (see SETTINGS below), never trust the client's field n
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import json
 import secrets
 import time
@@ -73,6 +75,20 @@ def phone_login(body: PhoneLoginIn):
     if not config.DEVICE_TOKEN:
         raise HTTPException(503, 'This website has no SMS_TEND_DEVICE_TOKEN yet. Set one in .env and restart.')
     return {'token': config.DEVICE_TOKEN}
+
+
+@router.get('/api/pairing')
+def pairing(_session: dict = Depends(require_user)):
+    """A QR code for the Android app: smstend://connect?url=<this site>&token=<device token>. Signed-in admin only,
+    drawn here (no third party sees the token) and never cached. Scanning it with the phone camera opens SMS Tend."""
+    if not config.DEVICE_TOKEN:
+        raise HTTPException(503, 'This website has no SMS_TEND_DEVICE_TOKEN yet. Set one in .env and restart.')
+    import segno
+    link = 'smstend://connect?' + urlencode({'url': config.ORIGIN, 'token': config.DEVICE_TOKEN})
+    out = io.BytesIO()
+    segno.make(link, error='m').save(out, kind='svg', scale=8, border=3, dark='#0b1220', light='#ffffff', xmldecl=False, svgns=True)
+    image = 'data:image/svg+xml;base64,' + base64.b64encode(out.getvalue()).decode()
+    return {'image': image, 'url': config.ORIGIN, 'secure': config.ORIGIN.startswith('https://')}
 
 
 @router.post('/api/auth/logout')

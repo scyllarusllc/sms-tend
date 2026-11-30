@@ -15,6 +15,17 @@
     </div>
     <div class="flex justify-end"><button id="save-settings" type="submit" class="action"><i class="fa-solid fa-check" aria-hidden="true"></i>Save</button></div>
   </form>
+  <section class="panel mt-6" id="pairing" aria-labelledby="pairing-title">
+    <h2 id="pairing-title" class="text-lg font-semibold">Connect an Android phone</h2>
+    <p class="section-hint mt-1">Open the phone's camera and point it at this code. SMS Tend opens and asks to connect to this website. Install the SMS Tend app first.</p>
+    <div class="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+      <div class="pairing-code" aria-live="polite"><img id="pairing-image" alt="QR code that connects the SMS Tend Android app to this website" width="224" height="224" hidden><p id="pairing-message" class="section-hint">Loading…</p></div>
+      <div class="section-hint">
+        <p>The code contains this website's address and your sync token, so treat it like a password: do not share a screenshot of it.</p>
+        <p class="mt-2">Prefer typing? Use the website address and token on the app's Sync tab instead.</p>
+      </div>
+    </div>
+  </section>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ asset('js/settings.js') }}" defer></script>{% endblock %}
