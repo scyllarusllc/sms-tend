@@ -68,9 +68,22 @@ internal fun Context.card(parent: LinearLayout, topDp: Int = 16, paddingDp: Int 
         parent.add(this, topDp)
     }
 
-/** Large page title and a short muted line under it. */
-internal fun Context.header(parent: LinearLayout, title: String, subtitle: String): TextView {
-    parent.add(text(title, 34f, true))
+/** Large page title and a short muted line under it; with `action`, a round mint + button at the right of the title
+ *  (the button is passed to `action`, e.g. to anchor a menu). */
+internal fun Context.header(parent: LinearLayout, title: String, subtitle: String, actionLabel: String = "", action: ((View) -> Unit)? = null): TextView {
+    if (action == null) parent.add(text(title, 34f, true)) else {
+        val line = row()
+        line.addView(text(title, 34f, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        line.addView(text("+", 28f, true, ON_MINT).apply {
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape(MINT, 24), null)
+            contentDescription = actionLabel
+            if (Build.VERSION.SDK_INT >= 26) tooltipText = actionLabel
+            setOnClickListener { action(it) }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        parent.add(line)
+    }
     return text(subtitle, 14f, false, MUTED).also { parent.add(it, 4) }
 }
 

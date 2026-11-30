@@ -104,6 +104,36 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** The + on Messages: a menu with Scan QR code (connect to your website) and New message. */
+    private fun addMenu(anchor: View) {
+        android.widget.PopupMenu(this, anchor, Gravity.END).apply {
+            menu.add(0, 1, 0, "Scan QR code")
+            menu.add(0, 2, 1, "New message")
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) { 1 -> scanConnectCode(); 2 -> pickContact() }
+                true
+            }
+            show()
+        }
+    }
+
+    /** Scan the QR code on the website's Settings page. Google's code scanner needs no camera
+     *  permission (Google Play services shows the camera and hands back only the code). */
+    private fun scanConnectCode() {
+        val options = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
+        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this, options).startScan()
+            .addOnSuccessListener { code ->
+                val link = Uri.parse(code.rawValue.orEmpty())
+                if (link.scheme == "smstend" && link.host == "connect") handleConnectLink(Intent(Intent.ACTION_VIEW, link))
+                else android.widget.Toast.makeText(this, "That is not an SMS Tend QR code. Open Settings on your SMS Tend website and scan the code there.", android.widget.Toast.LENGTH_LONG).show()
+            }
+            .addOnFailureListener { e ->
+                android.util.Log.w("SmsTend", "QR scan failed", e)
+                android.widget.Toast.makeText(this, "Could not open the scanner. Your phone's camera app can scan the code too.", android.widget.Toast.LENGTH_LONG).show()
+            }
+    }
+
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", selected) }
 
     override fun onResume() {
@@ -149,7 +179,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ Messages
     private fun messagesPage() {
-        subtitle = header(content, "Messages", "Read and reply on this phone.")
+        subtitle = header(content, "Messages", "Read and reply on this phone.", "More: scan QR code, new message") { addMenu(it) }
         if (!SmsStore.isDefault(this)) {   // SMS Tend reads and sends SMS only as the default SMS app
             val c = card(content)
             c.addView(text("Make SMS Tend your SMS app", 18f, true))

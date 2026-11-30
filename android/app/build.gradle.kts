@@ -63,4 +63,6 @@ androidComponents {
 dependencies {
     // Google Play Billing: the SMS Tend Pro subscription. Play requires a recent major version for new apps.
     implementation("com.android.billingclient:billing-ktx:8.0.0")
+    // The + on Messages scans the website's connect QR code. Google Play services shows the camera: no camera permission.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }
