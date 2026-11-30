@@ -337,7 +337,7 @@ def save_contact(key: str, body: ContactIn, _session: dict = Depends(require_csr
 
 
 class PersonContactIn(BaseModel):
-    keys: list[str] = Field(min_length=1, max_length=50, description='the numbers (person keys) of one person')
+    keys: list[str] = Field(min_length=1, description='the numbers (person keys) of one person')
     name: str = Field(max_length=64)
 
 
