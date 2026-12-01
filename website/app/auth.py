@@ -1,4 +1,5 @@
-"""One administrator. Password (scrypt) and optional Google sign-in. Sessions live in SQLite, only as hashes.
+"""One administrator (or, hosted, many accounts: app/accounts.py). Password (scrypt) and optional Google sign-in.
+Sessions live in SQLite, only as hashes.
 
 Sessions slide: each use pushes the expiry forward (at most once an hour) up to a hard limit from sign-in.
 Every state-changing request must carry the session's CSRF token in the X-CSRF-Token header.
@@ -19,7 +20,7 @@ from urllib.parse import urlencode
 from fastapi import Depends, HTTPException, Request, Response
 
 from . import config
-from .db import get_db
+from .db import get_sessions_db
 
 COOKIE = 'sms-tend_session'
 IDLE_SECONDS = 7 * 86400     # Signed out after this long without use.
@@ -80,7 +81,7 @@ def check_password_login(email: str, password: str) -> bool:
     return password_ok and email_ok
 
 
-def start_session(db: sqlite3.Connection, request: Request, response: Response, email: str) -> None:
+def start_session(db: sqlite3.Connection, request: Request, response: Response, email: str, user_id: str = 'admin') -> None:
     old = request.cookies.get(COOKIE)
     now = int(time.time())
     token = secrets.token_urlsafe(32)
@@ -88,8 +89,8 @@ def start_session(db: sqlite3.Connection, request: Request, response: Response, 
         if old and _TOKEN.fullmatch(old):
             db.execute('DELETE FROM sessions WHERE token_hash=?', (_digest(old),))
         db.execute('DELETE FROM sessions WHERE expires_at<=?', (now,))
-        db.execute('INSERT INTO sessions(token_hash,csrf_token,email,expires_at,created_at) VALUES (?,?,?,?,?)',
-                   (_digest(token), secrets.token_urlsafe(32), email, now + IDLE_SECONDS, now))
+        db.execute('INSERT INTO sessions(token_hash,csrf_token,email,user_id,expires_at,created_at) VALUES (?,?,?,?,?,?)',
+                   (_digest(token), secrets.token_urlsafe(32), email, user_id, now + IDLE_SECONDS, now))
     response.set_cookie(COOKIE, token, max_age=MAX_SECONDS, httponly=True, samesite='lax', secure=config.SECURE_COOKIES, path='/')
 
 
@@ -101,7 +102,7 @@ def end_session(db: sqlite3.Connection, request: Request, response: Response) ->
     response.delete_cookie(COOKIE, path='/')
 
 
-def current_session(request: Request, db: sqlite3.Connection = Depends(get_db)) -> dict | None:
+def current_session(request: Request, db: sqlite3.Connection = Depends(get_sessions_db)) -> dict | None:
     token = request.cookies.get(COOKIE)
     if not token or not _TOKEN.fullmatch(token):
         return None
@@ -113,7 +114,7 @@ def current_session(request: Request, db: sqlite3.Connection = Depends(get_db)) 
     if wanted - row['expires_at'] >= RENEW_AFTER:
         with db:
             db.execute('UPDATE sessions SET expires_at=? WHERE token_hash=?', (wanted, _digest(token)))
-    return {'email': row['email'], 'csrf_token': row['csrf_token']}
+    return {'email': row['email'], 'csrf_token': row['csrf_token'], 'user_id': row['user_id']}
 
 
 def require_user(session: dict | None = Depends(current_session)) -> dict:
@@ -147,7 +148,11 @@ def google_url(state: str) -> str:
 
 # --------------------------------------------------------------------------- phones (bearer token, no cookies)
 def device_authorized(request: Request) -> bool:
-    """True when the request carries `Authorization: Bearer <SMS_TEND_DEVICE_TOKEN>`. Off while the token is unset."""
+    """True when the request carries `Authorization: Bearer <SMS_TEND_DEVICE_TOKEN>`. Off while the token is unset.
+    Hosted: any account's phone token, or the admin's SMS_TEND_DEVICE_TOKEN."""
+    if config.HOSTED:
+        from . import accounts
+        return accounts.device_user(request) is not None
     if not config.DEVICE_TOKEN:
         return False
     scheme, _, sent = request.headers.get('authorization', '').partition(' ')
@@ -155,12 +160,29 @@ def device_authorized(request: Request) -> bool:
 
 
 def require_device(request: Request) -> None:
-    """For endpoints the phones call. Bearer tokens are not sent by browsers on their own, so no CSRF token is needed."""
+    """For endpoints the phones call. Bearer tokens are not sent by browsers on their own, so no CSRF token is needed.
+    Hosted: the account must have SMS Tend Pro (402 otherwise: the app then offers the subscription)."""
     if not device_authorized(request):
         raise HTTPException(401, 'Missing or wrong device token')
+    _require_pro(request)
+
+
+def _require_pro(request: Request) -> None:
+    if not config.HOSTED:
+        return
+    from . import accounts
+    db = accounts.connect()
+    try:
+        if not accounts.is_pro(db, accounts.device_user(request)):
+            raise HTTPException(402, 'Syncing to smstend.com needs SMS Tend Pro. Start it in the app (Sync tab).')
+    finally:
+        db.close()
 
 
 def require_reader(request: Request, session: dict | None = Depends(current_session)) -> None:
     """Read access: the signed-in admin (dashboard) or a phone with the device token (iOS app)."""
-    if not session and not device_authorized(request):
+    if session:
+        return
+    if not device_authorized(request):
         raise HTTPException(401, 'Sign in required')
+    _require_pro(request)

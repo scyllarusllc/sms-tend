@@ -5,6 +5,9 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
+from fastapi import Request
+
+from . import config
 from .config import DB_PATH
 
 SCHEMA = '''
@@ -58,6 +61,9 @@ ADDITIONS: dict[str, dict[str, str]] = {
         'phone_status': "TEXT NOT NULL DEFAULT ''", # '' waiting for a phone, added, updated, removed, exists, failed
         'phone_at': 'INTEGER',
     },
+    'sessions': {
+        'user_id': "TEXT NOT NULL DEFAULT 'admin'",   # who signed in (hosted mode: an account; otherwise the admin)
+    },
     'messages': {
         'name': "TEXT NOT NULL DEFAULT ''",   # contact name from the phone's address book, if shared
         'read': 'INTEGER NOT NULL DEFAULT 1',  # the phone's READ flag as of the last sync (1 = read)
@@ -88,9 +94,27 @@ def connect(path: Path = DB_PATH) -> sqlite3.Connection:
     return db
 
 
-def get_db() -> Iterator[sqlite3.Connection]:
-    """FastAPI dependency: `db: sqlite3.Connection = Depends(get_db)`."""
-    db = connect()
+def get_db(request: Request) -> Iterator[sqlite3.Connection]:
+    """FastAPI dependency: `db: sqlite3.Connection = Depends(get_db)`: the messages of whoever is asking.
+    Self-hosted: the one database. Hosted (smstend.com): the signed-in person's or the phone's own database."""
+    path = DB_PATH
+    if config.HOSTED:
+        from . import accounts
+        path = accounts.database_of(request)
+    db = connect(path)
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def get_sessions_db() -> Iterator[sqlite3.Connection]:
+    """Where sign-in sessions live: the one database, or (hosted) the accounts database shared by everyone."""
+    if config.HOSTED:
+        from . import accounts
+        db = accounts.connect()
+    else:
+        db = connect()
     try:
         yield db
     finally:

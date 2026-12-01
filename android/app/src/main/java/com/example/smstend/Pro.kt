@@ -73,6 +73,7 @@ object Pro {
             prefs(context).edit().putBoolean("active", active).apply()
             if (was != active) SyncService.apply(context)   // start or stop live sync to match
         }
+        report(context, purchases)
         for (p in purchases) {
             if (p.purchaseState == Purchase.PurchaseState.PURCHASED && !p.isAcknowledged) {
                 client?.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { r ->
@@ -81,6 +82,28 @@ object Pro {
             }
         }
     }
+
+    /** smstend.com decides Pro itself (it asks Google Play): send it the subscription when it is new or changed, and
+     *  again twice a day so renewals reach it. Only while signed in there with Google. */
+    private fun report(context: Context, purchases: List<Purchase>) {
+        val settings = SyncSettings(context)
+        if (!settings.hosted) return
+        val purchase = purchases.firstOrNull { PRODUCT in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED } ?: return
+        val prefs = prefs(context)
+        val now = System.currentTimeMillis()
+        if (prefs.getString("reported", "") == purchase.purchaseToken && now - prefs.getLong("reportedAt", 0) < 12 * 3600_000L) return
+        Thread {
+            runCatching { SyncClient(settings).reportPro(purchase.purchaseToken) }
+                .onSuccess { pro ->
+                    prefs.edit().putString("reported", purchase.purchaseToken).putLong("reportedAt", now).apply()
+                    if (pro) SyncService.apply(context)
+                }
+                .onFailure { Log.w(TAG, "Could not report Pro to ${settings.serverUrl}", it) }
+        }.start()
+    }
+
+    /** After signing in to smstend.com (maybe another account): report the subscription again on the next refresh. */
+    fun forgetReport(context: Context) = prefs(context).edit().remove("reported").remove("reportedAt").apply()
 
     /** The product with its offers, or null when Play cannot show it (no Play Store, not published yet). */
     fun loadProduct(context: Context, done: (ProductDetails?) -> Unit) {

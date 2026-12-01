@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private var subtitle: TextView? = null
     private var syncStatus: TextView? = null
     private var useToken = false   // Sync tab: paste a token instead of signing in
+    private var useOwn = false     // Sync tab: your own server (email and password, QR code, token) instead of smstend.com
 
     private val observer = object : ContentObserver(main) {
         override fun onChange(selfChange: Boolean) { if (selected == 0) loadConversations() }
@@ -387,7 +388,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ Sync
     private fun syncPage() {
-        header(content, "Sync", "Your phone. Your website.")
+        header(content, "Sync", "Your SMS on the web.")
         val site = card(content)
         site.addView(text("01  ·  Website", 18f, true))
         // Release builds talk to the website over https only (Google Play data safety: encrypted in transit).
@@ -398,7 +399,21 @@ class MainActivity : Activity() {
         }
         fun cleanUrl(raw: String) = raw.trim().trimEnd('/').let { if (it.isNotEmpty() && "://" !in it) "https://$it" else it }
 
-        if (settings.token.isNotEmpty() && !useToken) {
+        if (settings.hosted && !useToken) {
+            hostedSignedIn(site)
+        } else if (settings.token.isEmpty() && !useOwn && !useToken) {
+            // smstend.com: Sign in with Google. Pro (7-day free trial, then US$1.99 a month) syncs there.
+            site.add(text("Read and reply to your SMS from any browser at smstend.com. Sign in with your Google account.", 14f, false, MUTED), 8)
+            lateinit var google: TextView
+            google = button("Sign in with Google", true) { signInWithGoogle(google) }
+            site.add(google, 16)
+            site.add(text("Syncing to smstend.com is part of SMS Tend Pro: 7 days free, then US$1.99 a month.", 13f, false, MUTED), 10)
+            site.add(text("Use your own server  ›", 13f, true, MINT).apply {
+                setPadding(0, dp(14), 0, dp(4))
+                contentDescription = "Use your own server instead of smstend.com"
+                setOnClickListener { useOwn = true; showPage() }
+            }, 4)
+        } else if (settings.token.isNotEmpty() && !useToken) {
             // Signed in: the token is saved; it is never shown.
             val host = Uri.parse(settings.serverUrl).host ?: settings.serverUrl
             val line = row()
@@ -447,9 +462,17 @@ class MainActivity : Activity() {
                 }.start()
             }
             site.add(signIn, 16)
+            site.add(text("Scan the QR code from your website's Settings", 13f, true, MINT).apply {
+                setPadding(0, dp(12), 0, dp(4))
+                setOnClickListener { scanConnectCode() }
+            }, 4)
             site.add(text("Use a sync token instead", 13f, true, MUTED).apply {
                 setPadding(0, dp(12), 0, dp(4))
                 setOnClickListener { useToken = true; showPage() }
+            }, 4)
+            site.add(text("Sign in to smstend.com with Google instead", 13f, true, MUTED).apply {
+                setPadding(0, dp(12), 0, dp(4))
+                setOnClickListener { useOwn = false; showPage() }
             }, 4)
         } else {
             // Advanced: paste SMS_TEND_DEVICE_TOKEN from the website's .env (older websites without sign-in).
@@ -489,11 +512,84 @@ class MainActivity : Activity() {
         serviceChanged(false)
     }
 
+    /** Signed in to smstend.com with Google: who, Pro or not, sync, sign out, delete the account (Play requires a way). */
+    private fun hostedSignedIn(site: LinearLayout) {
+        val pro = Pro.isActive(this)
+        val line = row()
+        line.addView(text("Signed in to smstend.com", 15f, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        line.addView(pill(if (pro) "Connected" else "Needs Pro", pro))
+        site.add(line, 10)
+        site.add(text("As ${settings.googleEmail}. Read and reply at smstend.com: sign in there with the same Google account.", 13f, false, MUTED), 6)
+        if (pro) site.add(button("Sync all SMS", true) { withUploadConsent { syncAll() } }, 16)
+        else site.add(text("Start SMS Tend Pro below (7 days free) and your messages sync to smstend.com.", 14f, true, MINT), 14)
+        site.add(button("Sign out", false) {
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Sign out of smstend.com?")
+                .setMessage("This phone stops sending messages there. Messages already on smstend.com stay; delete them in Settings on smstend.com.")
+                .setPositiveButton("Sign out") { _, _ -> settings.token = ""; settings.googleEmail = ""; SyncService.apply(this); showPage() }
+                .setNegativeButton("Cancel", null).show()
+        }, 10)
+        site.add(text("Delete your smstend.com account and messages  ›", 13f, true, MUTED).apply {
+            setPadding(0, dp(14), 0, dp(4))
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.HOSTED_URL}/settings#account"))) }
+        }, 4)
+    }
+
+    /** Sign in with Google (Credential Manager: the system's account sheet), then smstend.com gives this phone a token. */
+    private fun signInWithGoogle(button: TextView) {
+        button.isEnabled = false
+        syncStatus?.text = "Opening Google sign-in…"
+        val option = com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build()
+        val request = androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(option).build()
+        fun failed(message: String) { button.isEnabled = true; syncStatus?.text = message }
+        androidx.credentials.CredentialManager.create(this).getCredentialAsync(this, request, android.os.CancellationSignal(),
+            java.util.concurrent.Executor { main.post(it) },
+            object : androidx.credentials.CredentialManagerCallback<androidx.credentials.GetCredentialResponse, androidx.credentials.exceptions.GetCredentialException> {
+                override fun onResult(result: androidx.credentials.GetCredentialResponse) {
+                    val credential = result.credential
+                    val idToken = if (credential is androidx.credentials.CustomCredential && credential.type ==
+                        com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+                        runCatching { com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data).idToken }.getOrNull()
+                    else null
+                    if (idToken == null) { failed("Google did not send an account. Try again."); return }
+                    syncStatus?.text = "Signing in to smstend.com…"
+                    Thread {
+                        val signedIn = runCatching { SyncClient.googleLogin(idToken, settings.deviceId) }
+                        main.post {
+                            signedIn.onSuccess { (token, email, pro) ->
+                                settings.serverUrl = BuildConfig.HOSTED_URL; settings.token = token; settings.googleEmail = email
+                                Pro.forgetReport(this@MainActivity)
+                                Pro.refresh(this@MainActivity)   // a subscription on this phone goes to smstend.com now
+                                ReadSyncJob.schedule(this@MainActivity); SyncService.apply(this@MainActivity)
+                                showPage()
+                                if (pro || Pro.isActive(this@MainActivity)) {
+                                    syncStatus?.text = "Signed in as $email."
+                                    withUploadConsent { syncAll() }
+                                } else syncStatus?.text = "Signed in as $email. Start SMS Tend Pro below to sync."
+                            }.onFailure { e ->
+                                failed(when (e) {
+                                    is java.io.IOException -> "Can't reach smstend.com (${e.javaClass.simpleName})."
+                                    else -> e.message ?: "Sign-in failed."
+                                })
+                            }
+                        }
+                    }.start()
+                }
+
+                override fun onError(e: androidx.credentials.exceptions.GetCredentialException) {
+                    android.util.Log.w("SmsTend", "Google sign-in: ${e.type}", e)
+                    failed(if (e is androidx.credentials.exceptions.GetCredentialCancellationException) ""
+                           else "Google sign-in did not work (${e.javaClass.simpleName}). Try again.")
+                }
+            })
+    }
+
     /** SMS Tend Pro: what it adds, the price from Google Play, and subscribe / manage. */
     private fun proCard(pro: Boolean) {
         val c = card(content)
         c.addView(text(if (pro) "SMS Tend Pro is on" else "SMS Tend Pro", 18f, true))
-        c.add(text("• Live sync: reads, arrivals and sends reach your website in seconds\n" +
+        c.add(text("• Your SMS on smstend.com: read and reply from any browser\n" +
+            "• Live sync: reads, arrivals and sends reach your website in seconds\n" +
             "• Replies you write on the website, sent by this phone\n" +
             "• Messages you read on the website marked read here\n" +
             "• Names you save on the website added to your contacts", 14f, false, MUTED), 8)
@@ -507,7 +603,8 @@ class MainActivity : Activity() {
             if (paid) c.add(button("Manage subscription", false) { Pro.manage(this) }, 12)
             return
         }
-        c.add(text("Free: the SMS app, Sync all SMS, and new messages forwarded to your website.", 13f, false, MUTED), 10)
+        c.add(text(if (settings.hosted) "Your messages sync to smstend.com while Pro is on."
+            else "Free: the SMS app, and Sync all SMS to a website of your own.", 13f, false, MUTED), 10)
         val price = text("Loading the price from Google Play…", 13f, true, MINT).also { c.add(it, 12) }
         val buy = button("Start free trial", true) {}.also { c.add(it, 12); it.isEnabled = false; it.alpha = 0.5f }
         Pro.loadProduct(this) { details ->
@@ -546,6 +643,7 @@ class MainActivity : Activity() {
         syncStatus?.text = when {
             !SmsStore.isDefault(this) -> "Make SMS Tend your default SMS app first (Messages tab)."
             !hasSmsPermissions() -> "Allow SMS access on the Phone tab first."
+            settings.hosted && !Pro.isActive(this) -> ""   // the Website card already says to start Pro
             !Pro.isActive(this) -> "Free: Sync all SMS, and new messages are forwarded. Live sync and replies are Pro."
             settings.token.isEmpty() -> "Sign in to your website to start."
             settings.liveSync && settings.sendReplies -> "Live sync and replies on."

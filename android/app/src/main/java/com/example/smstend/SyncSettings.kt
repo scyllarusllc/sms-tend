@@ -23,6 +23,15 @@ class SyncSettings(context: Context) {
             prefs.edit().putString("token", value.trim()).apply()
         }
 
+    /** The Google account signed in to smstend.com (the hosted website), or "" for your own server. */
+    var googleEmail: String
+        get() = prefs.getString("googleEmail", "") ?: ""
+        set(value) = prefs.edit().putString("googleEmail", value).apply()
+
+    /** Syncing to smstend.com with a Google account (needs Pro there), rather than to a website of your own. */
+    val hosted: Boolean
+        get() = token.isNotEmpty() && googleEmail.isNotEmpty() && serverUrl == BuildConfig.HOSTED_URL
+
     /** True once the demo website ([DEMO_URL]) accepted this token. Google Play's reviewers cannot buy subscriptions, so
      *  the public demo site unlocks Pro; a self-hosted website never does. Reset whenever the address or token changes. */
     var demoVerified: Boolean

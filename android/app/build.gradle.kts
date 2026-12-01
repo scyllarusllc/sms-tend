@@ -23,6 +23,9 @@ android {
         versionCode = 26112901
         versionName = "2026.11.29"
         buildConfigField("String", "PRO_PRODUCT_ID", "\"pro_monthly\"")
+        // smstend.com: the hosted website for Pro (Sign in with Google). The web OAuth client is the ID tokens' audience.
+        buildConfigField("String", "HOSTED_URL", "\"https://smstend.com\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"563082219463-4s4o62vuon3niaarmuk5l2fb3d2hmpqo.apps.googleusercontent.com\"")
     }
 
     signingConfigs {
@@ -37,7 +40,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: shrinks and optimizes the release app (smaller, less memory). The libraries bring their own keep
+            // rules; app/proguard-rules.pro holds ours.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (uploadKey != null) signingConfig = signingConfigs.getByName("upload")
         }
     }
@@ -65,4 +72,10 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:8.0.0")
     // The + on Messages scans the website's connect QR code. Google Play services shows the camera: no camera permission.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Google Play services ask for androidx.fragment 1.1.0 (2019); Play flags that version, so use a current one.
+    implementation("androidx.fragment:fragment:1.9.1")
+    // Sign in with Google (Credential Manager) for smstend.com: the system's account sheet, no Google password typed here.
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

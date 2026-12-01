@@ -7,7 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KEYS = ('SMS_TEND_ORIGIN', 'SMS_TEND_ADMIN_EMAIL', 'SMS_TEND_ADMIN_PASSWORD_HASH',
         'SMS_TEND_GOOGLE_CLIENT_ID', 'SMS_TEND_GOOGLE_CLIENT_SECRET', 'SMS_TEND_DB',
-        'SMS_TEND_DEVICE_TOKEN', 'SMS_TEND_GOOGLE_EMAILS', 'SMS_TEND_STATS_KEY')
+        'SMS_TEND_DEVICE_TOKEN', 'SMS_TEND_GOOGLE_EMAILS', 'SMS_TEND_STATS_KEY',
+        'SMS_TEND_HOSTED', 'SMS_TEND_PRO_EMAILS', 'SMS_TEND_PLAY_SERVICE_ACCOUNT')
 
 
 def read_config(path: Path = ROOT / '.env') -> dict[str, str]:
@@ -40,4 +41,16 @@ GOOGLE_EMAILS = frozenset(e.strip().lower() for e in [ADMIN_EMAIL, *CONFIG.get('
 # Off unless set. Only public pages for visitors who are not signed in load it: pages with messages never do.
 STATS_KEY = CONFIG.get('SMS_TEND_STATS_KEY', '').strip()
 STATS_ORIGIN = 'https://statistics.diy'
-GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_EMAILS)
+
+# Hosted mode (smstend.com): anyone signs in with Google and gets a private database of their own; phones sync to it
+# while the account has SMS Tend Pro (a Google Play subscription, checked with the Play Developer API). The admin email
+# and password (and SMS_TEND_DEVICE_TOKEN) still open the original database: the demo for Google Play's reviewers.
+# Self-hosted sites leave this off: one administrator, one database.
+HOSTED = CONFIG.get('SMS_TEND_HOSTED', '').strip().lower() in ('1', 'true', 'yes')
+# Hosted: Google accounts that count as Pro without a subscription (staff, testers on debug builds).
+PRO_EMAILS = frozenset(e.strip().lower() for e in CONFIG.get('SMS_TEND_PRO_EMAILS', '').split(',') if e.strip())
+# Hosted: a Google Cloud service account key (JSON file) with access to the app in Play Console, to check subscriptions.
+PLAY_SERVICE_ACCOUNT = CONFIG.get('SMS_TEND_PLAY_SERVICE_ACCOUNT', '').strip()
+PLAY_PACKAGE = 'com.smstend.app'
+PRO_PRODUCT = 'pro_monthly'
+GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and (GOOGLE_EMAILS or HOSTED))

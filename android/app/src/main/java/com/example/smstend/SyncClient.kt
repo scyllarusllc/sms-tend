@@ -23,6 +23,31 @@ class SyncClient(private val settings: SyncSettings) {
          * copies the token by hand. The password is sent once over the connection and not stored.
          * Throws IllegalStateException with a message to show (wrong password, too many attempts, unreachable).
          */
+        /** smstend.com sign-in: a Google ID token from Credential Manager. Returns (sync token, email, Pro there). */
+        fun googleLogin(idToken: String, deviceId: String): Triple<String, String, Boolean> {
+            val conn = URL("${BuildConfig.HOSTED_URL}/api/phone/google").openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 20_000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(JSONObject().put("idToken", idToken).put("deviceId", deviceId).toString().toByteArray()) }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    val detail = conn.errorStream?.bufferedReader()?.readText().orEmpty()
+                        .let { runCatching { JSONObject(it).optString("error") }.getOrNull().orEmpty() }
+                    throw IllegalStateException(detail.ifEmpty { "smstend.com answered HTTP $code." })
+                }
+                val reply = JSONObject(conn.inputStream.bufferedReader().readText())
+                val token = reply.optString("token")
+                check(token.isNotEmpty()) { "smstend.com sent no sync token." }
+                return Triple(token, reply.optString("email"), reply.optBoolean("pro"))
+            } finally {
+                conn.disconnect()
+            }
+        }
+
         fun login(serverUrl: String, email: String, password: String, deviceId: String): String {
             val conn = URL("$serverUrl/api/phone/login").openConnection() as HttpURLConnection
             try {
@@ -52,6 +77,11 @@ class SyncClient(private val settings: SyncSettings) {
             }
         }
     }
+
+    /** smstend.com: this account's SMS Tend Pro subscription (Google Play purchase token); the website checks it with
+     *  Google. Returns whether the account is Pro there. */
+    fun reportPro(purchaseToken: String): Boolean =
+        JSONObject(request("/api/phone/pro", JSONObject().put("purchaseToken", purchaseToken).toString())).optBoolean("pro")
 
     /** Returns how many messages the server added (duplicates are ignored server-side). */
     fun upload(messages: List<SmsMessageData>): Int {
@@ -130,6 +160,11 @@ class SyncClient(private val settings: SyncSettings) {
 
     private fun post(path: String, json: String): String {
         check(settings.uploadConsent) { "Upload disclosure not accepted yet" }
+        return request(path, json)
+    }
+
+    /** POST with this phone's token. Unlike [post] it sends no messages, so it needs no upload consent. */
+    private fun request(path: String, json: String): String {
         val conn = URL("${settings.serverUrl}$path").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"

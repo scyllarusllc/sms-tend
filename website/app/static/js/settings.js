@@ -28,5 +28,28 @@ async function loadPairing() {
   } catch (error) { message.textContent = error.message; }
 }
 
+// Hosted (smstend.com): your account, Pro and deleting it all. Self-hosted: the QR code that connects a phone.
+async function loadAccount() {
+  try {
+    const {account} = await request('/api/account');
+    document.getElementById('account-email').textContent = account.email;
+    document.getElementById('account-pro').textContent = account.admin ? 'Administrator' : account.pro
+      ? (account.proUntil ? 'Active, paid until ' + new Date(account.proUntil * 1000).toLocaleDateString() : 'Active')
+      : 'Not active';
+    document.getElementById('account-phones').textContent = String(account.phones);
+    document.getElementById('delete-account').hidden = account.admin;
+  } catch (error) { notify(error.message, true); }
+}
+
+const deleteButton = document.getElementById('delete-account');
+if (deleteButton) deleteButton.addEventListener('click', async () => {
+  if (!confirm('Delete your account and all your messages on this website? This cannot be undone.')) return;
+  deleteButton.disabled = true;
+  try {
+    await request('/api/account', 'DELETE');
+    location.href = '/?deleted=1';
+  } catch (error) { notify(error.message, true); deleteButton.disabled = false; }
+});
+
 load().catch(error => notify(error.message, true));
-loadPairing();
+if (document.getElementById('account')) loadAccount(); else loadPairing();

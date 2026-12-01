@@ -15,6 +15,22 @@
     </div>
     <div class="flex justify-end"><button id="save-settings" type="submit" class="action"><i class="fa-solid fa-check" aria-hidden="true"></i>Save</button></div>
   </form>
+  {% if hosted %}
+  <section class="panel mt-6" id="account" aria-labelledby="account-title">
+    <h2 id="account-title" class="text-lg font-semibold">Your account</h2>
+    <dl class="account-facts mt-3">
+      <dt>Signed in as</dt><dd id="account-email">…</dd>
+      <dt>SMS Tend Pro</dt><dd id="account-pro">…</dd>
+      <dt>Phones</dt><dd id="account-phones">…</dd>
+    </dl>
+    <p class="section-hint mt-3">Your phone syncs to this website while you have SMS Tend Pro: start it in the Android app, Sync tab (7-day free trial, then US$1.99 a month). Manage or cancel it in Google Play.</p>
+    <div class="mt-6 border-t border-slate-200 pt-4">
+      <h3 class="font-semibold">Delete your account</h3>
+      <p class="section-hint mt-1">Deletes your account and every message, contact and setting stored here, and signs out your phones. It cannot be undone. Cancel your Pro subscription in Google Play separately.</p>
+      <button id="delete-account" type="button" class="danger mt-3"><i class="fa-solid fa-trash" aria-hidden="true"></i>Delete account and data</button>
+    </div>
+  </section>
+  {% else %}
   <section class="panel mt-6" id="pairing" aria-labelledby="pairing-title">
     <h2 id="pairing-title" class="text-lg font-semibold">Connect an Android phone</h2>
     <p class="section-hint mt-1">Open the phone's camera and point it at this code. SMS Tend opens and asks to connect to this website. Install the SMS Tend app first.</p>
@@ -26,6 +42,7 @@
       </div>
     </div>
   </section>
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ asset('js/settings.js') }}" defer></script>{% endblock %}

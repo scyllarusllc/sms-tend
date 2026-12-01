@@ -4,11 +4,15 @@
   <div class="panel mx-auto mt-6 max-w-md">
     <p class="eyebrow">Welcome back</p>
     <h1>Sign in to SMS Tend</h1>
+    {% if hosted %}
+    <p class="mt-2 text-slate-600">Sign in with the Google account you use in the SMS Tend app.</p>
+    {% else %}
     <p class="mt-2 text-slate-600">Sign in with the administrator account.</p>
+    {% endif %}
     {% if google_enabled %}
     <a id="google-login" class="button-link mt-6" href="/auth/google/start"><i class="fa-brands fa-google" aria-hidden="true"></i>Continue with Google</a>
     {% endif %}
-    {% if google_enabled and password_enabled %}<p class="my-5 text-center text-sm text-slate-500">or</p>{% endif %}
+    {% if google_enabled and password_enabled %}<p class="my-5 text-center text-sm text-slate-500">{% if hosted %}or, for the demo{% else %}or{% endif %}</p>{% endif %}
     {% if password_enabled %}
     <form id="login-form" class="mt-6 space-y-4">
       <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required></div>

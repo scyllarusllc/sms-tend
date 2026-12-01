@@ -28,7 +28,7 @@ from . import people as people_mode
 from . import topics as topic_rules
 from . import stats as stats_mode
 from .auth import current_session, require_csrf, require_device, require_reader, require_user
-from .db import get_db
+from .db import get_db, get_sessions_db
 
 router = APIRouter()
 
@@ -40,7 +40,7 @@ class LoginIn(BaseModel):
 
 @router.get('/api/session')
 def session_info(session: dict = Depends(require_user)):
-    return {'csrf_token': session['csrf_token'], 'user': {'email': session['email']}}
+    return {'csrf_token': session['csrf_token'], 'user': {'email': session['email']}, 'hosted': config.HOSTED}
 
 
 @router.get('/api/auth/providers')
@@ -49,7 +49,7 @@ def providers():
 
 
 @router.post('/api/auth/login')
-def login(body: LoginIn, request: Request, response: Response, db=Depends(get_db)):
+def login(body: LoginIn, request: Request, response: Response, db=Depends(get_sessions_db)):
     if auth.throttled():
         raise HTTPException(429, 'Too many failed attempts. Wait 15 minutes and try again.')
     if not auth.check_password_login(body.email, body.password):
@@ -80,7 +80,10 @@ def phone_login(body: PhoneLoginIn):
 @router.get('/api/pairing')
 def pairing(_session: dict = Depends(require_user)):
     """A QR code for the Android app: smstend://connect?url=<this site>&token=<device token>. Signed-in admin only,
-    drawn here (no third party sees the token) and never cached. Scanning it with the phone camera opens SMS Tend."""
+    drawn here (no third party sees the token) and never cached. Scanning it with the phone camera opens SMS Tend.
+    Not on the hosted site: there the app signs in with Google."""
+    if config.HOSTED:
+        raise HTTPException(404, 'On smstend.com, sign in with Google in the app instead.')
     if not config.DEVICE_TOKEN:
         raise HTTPException(503, 'This website has no SMS_TEND_DEVICE_TOKEN yet. Set one in .env and restart.')
     import segno
@@ -91,8 +94,91 @@ def pairing(_session: dict = Depends(require_user)):
     return {'image': image, 'url': config.ORIGIN, 'secure': config.ORIGIN.startswith('https://')}
 
 
+# --------------------------------------------------------------------------- hosted accounts (smstend.com)
+def _hosted() -> None:
+    if not config.HOSTED or not config.GOOGLE_CLIENT_ID:
+        raise HTTPException(404, 'This website is self-hosted: sign in with its email and password, or scan its QR code.')
+
+
+class PhoneGoogleIn(BaseModel):
+    idToken: str = Field(min_length=20, max_length=4096)
+    deviceId: str = Field('unknown', max_length=128)
+
+
+@router.post('/api/phone/google')
+def phone_google(body: PhoneGoogleIn):
+    """The Android app's "Sign in with Google": checks the Google ID token, makes the account on first use, and gives
+    this phone a sync token of its own. Pro is reported separately (/api/phone/pro), so signing in never needs it."""
+    _hosted()
+    from . import accounts, play
+    sub, email = play.google_identity(body.idToken)
+    db = accounts.connect()
+    try:
+        user_id = accounts.google_account(db, sub, email)
+        token = accounts.new_device_token(db, user_id, body.deviceId)
+        return {'token': token, 'url': config.ORIGIN, 'email': email, 'pro': accounts.is_pro(db, user_id)}
+    finally:
+        db.close()
+
+
+class PhoneProIn(BaseModel):
+    purchaseToken: str = Field('', max_length=4096)
+
+
+@router.post('/api/phone/pro')
+def phone_pro(body: PhoneProIn, request: Request):
+    """The app reports its SMS Tend Pro subscription (Google Play purchase token); the server asks Google until when it
+    is paid. An empty token just asks whether the account is Pro."""
+    _hosted()
+    from . import accounts
+    user_id = accounts.device_user(request)
+    if not user_id:
+        raise HTTPException(401, 'Missing or wrong device token')
+    db = accounts.connect()
+    try:
+        if body.purchaseToken and user_id != accounts.ADMIN_ID:
+            accounts.check_purchase(db, user_id, body.purchaseToken)
+        return {'pro': accounts.is_pro(db, user_id)}
+    finally:
+        db.close()
+
+
+def _account_view(db, user_id: str) -> dict:
+    from . import accounts
+    row = accounts.account(db, user_id)
+    return {'id': user_id, 'email': row['email'] if row else config.ADMIN_EMAIL, 'admin': user_id == accounts.ADMIN_ID,
+            'pro': accounts.is_pro(db, user_id), 'proUntil': row['pro_until'] if row else 0,
+            'phones': db.execute('SELECT COUNT(*) FROM devices WHERE user_id=?', (user_id,)).fetchone()[0]}
+
+
+@router.get('/api/account')
+def get_account(session: dict = Depends(require_user)):
+    _hosted()
+    from . import accounts
+    db = accounts.connect()
+    try:
+        return {'account': _account_view(db, session['user_id'])}
+    finally:
+        db.close()
+
+
+@router.delete('/api/account')
+def delete_account(request: Request, response: Response, session: dict = Depends(require_csrf)):
+    """Delete the signed-in account and all its messages, contacts and phones' tokens. Cannot be undone. The Google
+    Play subscription is separate: cancel it in Google Play."""
+    _hosted()
+    from . import accounts
+    db = accounts.connect()
+    try:
+        accounts.delete_account(db, session['user_id'])
+    finally:
+        db.close()
+    response.delete_cookie(auth.COOKIE, path='/')
+    return {'ok': True}
+
+
 @router.post('/api/auth/logout')
-def logout(request: Request, response: Response, db=Depends(get_db), _session: dict = Depends(require_csrf)):
+def logout(request: Request, response: Response, db=Depends(get_sessions_db), _session: dict = Depends(require_csrf)):
     auth.end_session(db, request, response)
     return {'ok': True}
 
@@ -478,7 +564,7 @@ def google_start(next: str | None = None):
 
 
 @router.get('/auth/google/callback')
-def google_callback(request: Request, code: str = '', state: str = '', db=Depends(get_db)):
+def google_callback(request: Request, code: str = '', state: str = '', db=Depends(get_sessions_db)):
     response = RedirectResponse('/dashboard', status_code=303)
     saved, _, destination = request.cookies.get(auth.GOOGLE_STATE_COOKIE, '').partition('|')
     if not config.GOOGLE_ENABLED or not saved or not code or not secrets.compare_digest(saved, state):
@@ -495,11 +581,16 @@ def google_callback(request: Request, code: str = '', state: str = '', db=Depend
             profile = json.load(reply)
     except (URLError, OSError, ValueError, TypeError):
         return _login_error(response)
-    # Only a verified Google address on the list (the administrator, SMS_TEND_GOOGLE_EMAILS) may sign in.
     email = str(profile.get('email', '')).lower()
-    if profile.get('email_verified') is not True or email not in config.GOOGLE_EMAILS:
+    if profile.get('email_verified') is not True or not profile.get('sub'):
         return _login_error(response, 'google-denied')
-    auth.start_session(db, request, response, email)
+    if config.HOSTED:   # anyone: their own account (never the administrator's database)
+        from . import accounts
+        auth.start_session(db, request, response, email, accounts.google_account(db, str(profile['sub']), email))
+    elif email in config.GOOGLE_EMAILS:   # self-hosted: the administrator and SMS_TEND_GOOGLE_EMAILS only
+        auth.start_session(db, request, response, email)
+    else:
+        return _login_error(response, 'google-denied')
     response.headers['location'] = auth.safe_next(destination)
     response.delete_cookie(auth.GOOGLE_STATE_COOKIE, path='/')
     return response

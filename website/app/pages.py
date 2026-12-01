@@ -31,6 +31,7 @@ def asset(path: str) -> str:
 
 templates.env.globals['asset'] = asset
 templates.env.globals['stats_key'] = config.STATS_KEY
+templates.env.globals['hosted'] = config.HOSTED
 router = APIRouter()
 
 # (href, label, Font Awesome icon, needs sign-in). The header lists these; the active one is highlighted.
@@ -78,7 +79,7 @@ def dashboard(request: Request, session: dict | None = Depends(current_session))
     """Summaries and charts of your SMS."""
     if not session:
         return RedirectResponse('/login?next=/dashboard', status_code=303)
-    return render(request, 'dashboard.html', 'Dashboard', session, device_token_set=bool(config.DEVICE_TOKEN))
+    return render(request, 'dashboard.html', 'Dashboard', session, device_token_set=(bool(config.DEVICE_TOKEN) or config.HOSTED))
 
 
 @router.get('/messages', response_class=HTMLResponse)
@@ -86,7 +87,7 @@ def messages(request: Request, session: dict | None = Depends(current_session)):
     if not session:
         return RedirectResponse('/login?next=/messages', status_code=303)
     return render(request, 'messages.html', 'Messages', session, email=session['email'],
-                  origin=config.ORIGIN, device_token_set=bool(config.DEVICE_TOKEN))
+                  origin=config.ORIGIN, device_token_set=(bool(config.DEVICE_TOKEN) or config.HOSTED))
 
 
 @router.get('/contacts', response_class=HTMLResponse)
