@@ -5,7 +5,7 @@
     <div>
       <p class="eyebrow">Messages</p>
       <h1>Synced SMS</h1>
-      <p class="intro-copy">Messages your phones uploaded. Conversations: one row per number, like your phone. People: one row per sender, all their numbers in one timeline. Messages: every SMS, newest first. Refreshes every 30 seconds.</p>
+      <p class="intro-copy">Messages your phones uploaded. People: one row per sender, all their numbers in one timeline. Conversations: one row per number, like your phone. Messages: every SMS, newest first. Refreshes every 30 seconds.</p>
     </div>
     <div class="flex items-end gap-2">
       <div class="search-box"><label for="search" class="sr-only">Search</label><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="search" type="search" placeholder="Search, or topic:money" autocomplete="off" title="Words match names, numbers and text. topic:code, topic:money, topic:delivery … show one topic."></div>
@@ -16,8 +16,8 @@
   <p class="callout mb-6" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>No device token is set, so phones cannot upload. Run <code>make device-token</code>, put the line in <code>.env</code> and restart.</span></p>
   {% endif %}
   <div class="view-tabs mb-4" role="group" aria-label="Show messages as">
-    <button id="view-people" type="button" aria-pressed="true" title="One row per number you text with"><i class="fa-regular fa-comments" aria-hidden="true"></i>Conversations</button>
-    <button id="view-senders" type="button" aria-pressed="false" title="One row per sender: the numbers of one contact, or of one 【signature】 like 腾讯云, together in one timeline"><i class="fa-solid fa-people-group" aria-hidden="true"></i>People</button>
+    <button id="view-senders" type="button" aria-pressed="true" title="One row per sender: the numbers of one contact, or of one 【signature】 like 腾讯云, together in one timeline"><i class="fa-solid fa-people-group" aria-hidden="true"></i>People</button>
+    <button id="view-people" type="button" aria-pressed="false" title="One row per number you text with"><i class="fa-regular fa-comments" aria-hidden="true"></i>Conversations</button>
     <button id="view-messages" type="button" aria-pressed="false" title="Every SMS, newest first"><i class="fa-regular fa-message" aria-hidden="true"></i>Messages</button>
   </div>
 

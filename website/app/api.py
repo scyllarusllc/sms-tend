@@ -587,7 +587,7 @@ def _messages_view(value):
 
 
 SETTINGS = {'display_name': ('', _short_text),
-            'messages_view': ('people', _messages_view)}   # Messages page: conversations (default), senders or messages.
+            'messages_view': ('senders', _messages_view)}   # Messages page: senders (People, the default), conversations or messages.
 
 
 def stored_settings(db) -> dict:

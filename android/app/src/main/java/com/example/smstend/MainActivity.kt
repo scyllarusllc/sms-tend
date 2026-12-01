@@ -43,6 +43,10 @@ class MainActivity : Activity() {
     private var lastOpened = 0L                  // the conversation you opened last: kept a moment in the Unread list
     private val lingering = mutableSetOf<Long>() // read conversations still fading out of the Unread list
     private val onlyUnread get() = getPreferences(MODE_PRIVATE).getBoolean("onlyUnread", false)
+    /** Like the website's three views: "senders" (People, the default), "people" (Conversations) or "messages". */
+    private val viewMode get() = getPreferences(MODE_PRIVATE).getString("view", "senders") ?: "senders"
+    private var recent = emptyList<SmsMessageData>()   // Messages view: every SMS, newest first
+    private var modes: LinearLayout? = null
     private var shown = PAGE
     private var conversations = emptyList<SmsStore.Conversation>()
     private var list: LinearLayout? = null
@@ -217,14 +221,14 @@ class MainActivity : Activity() {
         }
         val search = input("Search, or type a name or number", query, InputType.TYPE_CLASS_TEXT)
         content.add(search, 20)
-        content.add(text("New message: choose a contact  ›", 14f, true, MINT).apply {
-            setPadding(dp(4), dp(10), dp(4), dp(2))
-            contentDescription = "New message: choose a contact"
-            setOnClickListener { pickContact() }
-        }, 4)
-        filters = row().also { content.add(it, 14) }
-        section(content, "Conversations", 20)
-        list = column().also { content.add(it, 0) }
+        // One segmented control for the three views, then the read filters; new messages start from the + button.
+        modes = row().also {
+            it.setPadding(dp(4), dp(4), dp(4), dp(4))
+            it.background = shape(FIELD, 16, true)
+            content.add(it, 16)
+        }
+        filters = row().also { it.gravity = Gravity.CENTER_VERTICAL; content.add(it, 12) }
+        list = column().also { content.add(it, 6) }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { query = s.toString(); shown = PAGE; renderConversations() }
@@ -244,6 +248,10 @@ class MainActivity : Activity() {
         loading = true
         Thread {
             try {
+                if (viewMode == "messages") {
+                    val all = SmsReader.readAll(this, limit = 500)
+                    main.post { recent = all; renderConversations() }
+                }
                 val quick = SmsStore.conversations(this, names = false)
                 main.post { conversations = quick; renderConversations() }
                 if (quick.any { it.name.isEmpty() }) {
@@ -263,11 +271,12 @@ class MainActivity : Activity() {
     private fun renderFilters(unread: Int) {
         val bar = filters ?: return
         bar.removeAllViews()
-        fun chip(label: String, on: Boolean, action: () -> Unit) = text(label, 13f, true, if (on) ON_MINT else MUTED).apply {
+        // Lighter than the view switch above: a mint outline marks the active filter.
+        fun chip(label: String, on: Boolean, action: () -> Unit) = text(label, 13f, true, if (on) MINT else MUTED).apply {
             gravity = Gravity.CENTER
-            minHeight = dp(40)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            background = RippleDrawable(ColorStateList.valueOf(0x3034D399), shape(if (on) MINT else FIELD, 99, !on), null)
+            minHeight = dp(36)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            background = RippleDrawable(ColorStateList.valueOf(0x3034D399), shape(if (on) 0x2234D399 else FIELD, 99, !on), null)
             isSelected = on
             setOnClickListener { if (!on) { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); action() } }
         }
@@ -311,6 +320,7 @@ class MainActivity : Activity() {
         subtitle?.text = if (conversations.isEmpty()) "Read and reply on this phone." else
             (if (unread > 0) "$unread unread · " else "All read · ") + "${conversations.size} conversations"
         renderFilters(unread)
+        renderModes()
         box.removeAllViews()
         val q = query.trim().lowercase()
         // With Unread on: conversations with unread, plus ones you just read, which fade out (see fadeOut).
@@ -329,17 +339,116 @@ class MainActivity : Activity() {
                 box.add(button("$name · $phone  ›", false) { startActivity(ThreadActivity.intent(this, 0, phone)) }, 10)
             }
         }
-        matches.take(shown).forEach { c ->
-            val card = conversationCard(c)
-            box.add(card, 10)
-            if (c.threadId in lingering && c.unread == 0) fadeOut(card, c.threadId)
+        if (viewMode == "messages") { renderMessages(box, q); return }
+        if (viewMode == "senders") {
+            val groups = senders(matches)
+            groups.take(shown).forEach { g -> box.add(if (g.size == 1 && (g[0].name.isNotEmpty() || signatureOf(g[0].last.body).isEmpty())) conversationCard(g[0]).also { if (g[0].threadId in lingering && g[0].unread == 0) fadeOut(it, g[0].threadId) } else senderCard(g), 10) }
+            if (groups.size > shown) box.add(button("Show more (${groups.size - shown})", false) { shown += PAGE; renderConversations() }, 12)
+        } else {
+            matches.take(shown).forEach { c ->
+                val card = conversationCard(c)
+                box.add(card, 10)
+                if (c.threadId in lingering && c.unread == 0) fadeOut(card, c.threadId)
+            }
+            if (matches.size > shown) box.add(button("Show more (${matches.size - shown})", false) { shown += PAGE; renderConversations() }, 12)
         }
-        if (matches.size > shown) box.add(button("Show more (${matches.size - shown})", false) { shown += PAGE; renderConversations() }, 12)
         if (matches.isEmpty()) box.add(text(when {
             q.isNotEmpty() -> "No matching conversations. Type a number to start a new message."
             onlyUnread -> "Nothing unread."
             else -> "No messages yet."
         }, 14f, false, MUTED), 16)
+    }
+
+    /** People / Conversations / Messages, like the website. Remembered. */
+    private fun renderModes() {
+        val bar = modes ?: return
+        bar.removeAllViews()
+        val mode = viewMode
+        listOf("senders" to "People", "people" to "Conversations", "messages" to "Messages").forEachIndexed { i, (key, label) ->
+            val on = key == mode
+            bar.addView(text(label, 13f, true, if (on) ON_MINT else MUTED).apply {
+                gravity = Gravity.CENTER
+                minHeight = dp(40)
+                maxLines = 1
+                setPadding(dp(6), dp(8), dp(6), dp(8))
+                background = RippleDrawable(ColorStateList.valueOf(0x3034D399), if (on) shape(MINT, 12, false) else null, shape(CARD, 12, false))
+                isSelected = on
+                contentDescription = "Show $label"
+                setOnClickListener {
+                    if (on) return@setOnClickListener
+                    it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    getPreferences(MODE_PRIVATE).edit().putString("view", key).apply()
+                    shown = PAGE
+                    renderConversations()
+                    if (key == "messages") loadConversations()
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(4) })
+        }
+    }
+
+    /** People: numbers with the same contact name, or the same 【signature】 / [Signature], are one sender (as on the website). */
+    private fun senders(list: List<SmsStore.Conversation>): List<List<SmsStore.Conversation>> =
+        list.groupBy { c ->
+            when {
+                c.name.isNotEmpty() -> "name:" + c.name.lowercase().split(Regex("\\s+")).joinToString(" ")
+                signatureOf(c.last.body).isNotEmpty() && c.last.type != "sent" -> "sign:" + signatureOf(c.last.body).lowercase()
+                else -> "key:" + c.threadId
+            }
+        }.values.toList()   // groupBy keeps the order of the first (newest) conversation of each sender
+
+    private val signatures = listOf(Regex("^\\s*【([^【】\\n]{1,20})】"), Regex("【([^【】\\n]{1,20})】\\s*$"), Regex("^\\s*\\[([^\\[\\]\\n]{2,30})]"))
+    private fun signatureOf(body: String) = signatures.firstNotNullOfOrNull { it.find(body)?.groupValues?.get(1)?.trim() } ?: ""
+
+    private fun senderCard(g: List<SmsStore.Conversation>): View {
+        val first = g[0]
+        val name = first.name.ifEmpty { signatureOf(first.last.body) }
+        val unread = g.sumOf { it.unread }
+        return column().apply {
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = RippleDrawable(ColorStateList.valueOf(0x3034D399), shape(CARD, 20, true), null)
+            isFocusable = true
+            val top = row()
+            top.addView(text(name, 16f, unread > 0, TEXT).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (unread > 0) top.addView(pill(unread.toString(), true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+            top.addView(text(ago(first.last.timestamp), 12f, false, MUTED), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+            addView(top)
+            add(text(if (g.size == 1) first.address else "${g.size} numbers", 12f, false, MUTED), 2)
+            add(text((if (first.last.type == "sent") "You: " else "") + first.last.webBody.replace(Regex("\\s+"), " "), 13f, false, if (unread > 0) TEXT else MUTED)
+                .apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
+            contentDescription = "$name, ${g.size} numbers" + if (unread > 0) ", $unread unread" else ""
+            setOnClickListener {   // one sender, several numbers: choose which conversation to open
+                if (g.size == 1) { lastOpened = first.threadId; startActivity(ThreadActivity.intent(this@MainActivity, first.threadId, first.address)); return@setOnClickListener }
+                android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(name)
+                    .setItems(g.map { c -> c.address + (if (c.unread > 0) "  ·  ${c.unread} unread" else "") + "\n" + c.last.webBody.take(60) }.toTypedArray()) { _, i ->
+                        lastOpened = g[i].threadId
+                        startActivity(ThreadActivity.intent(this@MainActivity, g[i].threadId, g[i].address))
+                    }
+                    .show()
+            }
+        }
+    }
+
+    /** Messages: every SMS, newest first; tap one to open its conversation. */
+    private fun renderMessages(box: LinearLayout, q: String) {
+        val pool = if (onlyUnread) recent.filter { !it.read } else recent
+        val matches = if (q.isEmpty()) pool else pool.filter { it.body.lowercase().contains(q) || it.address.lowercase().contains(q) || it.name.lowercase().contains(q) }
+        matches.take(shown).forEach { m ->
+            box.add(column().apply {
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = RippleDrawable(ColorStateList.valueOf(0x3034D399), shape(CARD, 20, true), null)
+                val top = row()
+                top.addView(text((if (m.type == "sent") "To " else "") + m.name.ifEmpty { m.address }, 14f, !m.read, TEXT).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                top.addView(text(ago(m.timestamp), 12f, false, MUTED), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+                addView(top)
+                add(text(m.webBody, 14f, false, if (m.read) MUTED else TEXT).apply { maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
+                setOnClickListener { startActivity(ThreadActivity.intent(this@MainActivity, m.threadId, m.address)) }
+            }, 10)
+        }
+        if (matches.size > shown) box.add(button("Show more (${matches.size - shown})", false) { shown += PAGE; renderConversations() }, 12)
+        if (matches.isEmpty()) box.add(text(if (recent.isEmpty()) "Loading…" else if (q.isNotEmpty()) "No matching messages." else "Nothing here.", 14f, false, MUTED), 16)
     }
 
     /** Like Inbox Tend: a read conversation stays a second, fades, then its card closes. */
@@ -381,7 +490,7 @@ class MainActivity : Activity() {
             if (unread) top.addView(pill(c.unread.toString(), true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
             top.addView(text(ago(c.last.timestamp), 12f, false, MUTED), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
             addView(top)
-            if (c.name.isNotEmpty()) add(text(c.address, 12f, false, MUTED), 2)
+            if (c.name.isNotEmpty() && c.name.filter(Char::isDigit) != c.address.filter(Char::isDigit)) add(text(c.address, 12f, false, MUTED), 2)
             add(text((if (c.last.type == "sent") "You: " else "") + c.last.webBody.replace(Regex("\\s+"), " "), 13f, false, if (unread) TEXT else MUTED)
                 .apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
             contentDescription = (c.name.ifEmpty { c.address }) + if (unread) ", ${c.unread} unread" else ""
@@ -760,8 +869,8 @@ class MainActivity : Activity() {
         val d = card(content)
         d.addView(text("Default SMS app", 18f, true))
         d.add(text(if (isDefault) "On  ·  SMS Tend stores and shows your SMS" else "Off  ·  another app handles your SMS", 13f, true, if (isDefault) MINT else MUTED), 8)
-        d.add(text(if (isDefault) "What you read on the website is marked read on this phone too. Picture and group messages (MMS) are not supported: switch back to read them."
-            else "As the default, SMS Tend stores new SMS itself and applies what you read on the website to this phone. Picture and group messages (MMS) are not supported.", 14f, false, MUTED), 10)
+        d.add(text(if (isDefault) "What you read on the website is marked read on this phone too. Picture messages (MMS) are received and shown; group chats and RCS are not supported."
+            else "As the default, SMS Tend stores new SMS and picture messages itself and applies what you read on the website to this phone. Group chats and RCS are not supported.", 14f, false, MUTED), 10)
         d.add(if (isDefault) button("Switch back…", false) { DefaultSmsApp.openSettings(this) }
               else button("Make default SMS app", true) { DefaultSmsApp.request(this) }, 14)
 

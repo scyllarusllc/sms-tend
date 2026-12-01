@@ -26,7 +26,10 @@ object MeNotes {
         val first = !prefs.contains(key)
         val since = prefs.getLong(key, 0)
         val notes = SyncClient(settings).notes(since)
-        if (notes.isEmpty()) return
+        if (notes.isEmpty()) {   // nothing yet: start from the beginning, so the very first note is not skipped
+            if (first) prefs.edit().putLong(key, 0).apply()
+            return
+        }
         val newest = notes.maxOf { it.createdAt }
         if (first) { prefs.edit().putLong(key, newest).apply(); return }   // a new sign-in: only what comes next
         for (n in notes.filter { it.from == "web" }.sortedBy { it.createdAt }) {

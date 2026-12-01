@@ -1,6 +1,6 @@
 'use strict';
-// Messages page. Three views: Conversations (one row per number, like the phone; view 'people', the default),
-// People (one row per sender: the numbers of one contact or one 【signature】 together; view 'senders') and Messages
+// Messages page. Three views: People (one row per sender: the numbers of one contact or one 【signature】 together; view 'senders',
+// the default), Conversations (one row per number, like the phone; view 'people') and Messages
 // (every SMS). A sender's key is 'g:' + person id; its timeline merges the conversations of all its numbers.
 // Everything is built with textContent (el()): SMS text and contact names are untrusted.
 const search = document.getElementById('search');
@@ -10,7 +10,7 @@ const tabs = {people: document.getElementById('view-people'), senders: document.
 const grouped = () => view === 'senders';
 const isSender = key => typeof key === 'string' && key.startsWith('g:');
 let numberFilter = '';   // in a sender's timeline: '' = all numbers, or one number's key
-let view = 'people', personKey = null, loading = false;
+let view = 'senders', personKey = null, loading = false;
 // Unread filter (People view), remembered in this browser like Inbox Tend.
 const unreadKey = 'smstend-people-unread';
 let onlyUnread = false;
@@ -656,9 +656,9 @@ setInterval(() => { load(); loadOutbox(); }, 30000);
   const fromHash = hash.get('p');
   if (fromHash) personKey = fromHash;
   if (hash.get('q')) { search.value = hash.get('q'); history.replaceState(null, '', location.pathname); }   // from the dashboard
-  let saved = 'people';
+  let saved = 'senders';
   try { saved = (await request('/api/settings')).settings.messages_view; } catch (_) { /* keep the default */ }
-  showView(fromHash ? (isSender(fromHash) ? 'senders' : 'people') : (['messages', 'senders'].includes(saved) ? saved : 'people'), false);
+  showView(fromHash ? (isSender(fromHash) ? 'senders' : 'people') : (['messages', 'people'].includes(saved) ? saved : 'senders'), false);
   loadOutbox();
 })();
 
@@ -668,7 +668,7 @@ window.addEventListener('hashchange', () => {
   if (hash.get('q') !== null) {
     search.value = hash.get('q');
     history.replaceState(null, '', location.pathname);
-    if (view === 'messages') showView('people'); else load();
+    if (view === 'messages') showView('senders'); else load();
   } else if (hash.get('p') && hash.get('p') !== personKey) {
     const want = isSender(hash.get('p')) ? 'senders' : 'people';
     if (view !== want) showView(want);
