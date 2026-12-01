@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import api, config, pages
+from . import api, config, notes, pages
 from .db import connect
 
 HERE = Path(__file__).parent
@@ -58,6 +58,7 @@ app = FastAPI(title='SMS Tend', docs_url=None, redoc_url=None, openapi_url=None,
 app.mount('/static', Assets(directory=HERE / 'static'), name='static')
 app.include_router(pages.router)
 app.include_router(api.router)
+app.include_router(notes.router)
 
 
 @app.middleware('http')
@@ -66,7 +67,7 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault('Content-Security-Policy', CSP)
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
-    if request.url.path.startswith(('/api/', '/dashboard', '/messages', '/contacts', '/settings', '/login', '/admin')):
+    if request.url.path.startswith(('/api/', '/dashboard', '/messages', '/contacts', '/settings', '/login', '/admin', '/notes')):
         response.headers['Cache-Control'] = 'no-store'
     return response
 

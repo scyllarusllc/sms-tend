@@ -55,15 +55,36 @@ object Notifier {
     fun cancel(context: Context, threadId: Long) =
         context.getSystemService(NotificationManager::class.java).cancel(notificationId(threadId))
 
-    fun mmsNotSupported(context: Context) {
+    /** A new picture or group message, stored and ready to read. */
+    fun receivedMms(context: Context, m: MmsStore.Mms) {
         val manager = manager(context) ?: return
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, 2), PendingIntent.FLAG_IMMUTABLE)
+        val name = ContactNames(context).nameFor(m.address).ifEmpty { m.address }
+        val text = listOfNotNull(if (m.images.isNotEmpty()) context.getString(R.string.mms_photo, m.images.size) else null,
+                                 m.text.takeIf { it.isNotEmpty() }).joinToString(" ")
+        val open = PendingIntent.getActivity(context, m.threadId.toInt(), ThreadActivity.intent(context, m.threadId, m.address),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        manager.notify(notificationId(m.threadId), Notification.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(name)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .addAction(markReadAction(context, m.threadId))
+            .build())
+    }
+
+    /** The carrier said a picture message was waiting, but it could not be downloaded (no mobile data, carrier error). */
+    fun mmsFailed(context: Context, from: String) {
+        val manager = manager(context) ?: return
+        val who = ContactNames(context).nameFor(from).ifEmpty { from }
+        val text = context.getString(R.string.mms_failed_text)
         manager.notify(MMS_ID, Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(context.getString(R.string.mms_title))
-            .setContentText(context.getString(R.string.mms_text))
-            .setStyle(Notification.BigTextStyle().bigText(context.getString(R.string.mms_text)))
-            .setContentIntent(open)
+            .setContentTitle(context.getString(R.string.mms_failed_title, who))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .build())
     }

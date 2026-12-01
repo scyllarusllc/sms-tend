@@ -24,7 +24,7 @@
   <form id="reply-form" class="space-y-3" hidden>
     <div class="flex items-center gap-2"><i class="fa-solid fa-reply text-indigo-500" aria-hidden="true"></i><span class="text-sm font-semibold">Reply to <span id="reply-to"></span></span><span class="panel-caption ml-auto">Sent by your phone with its own SIM</span></div>
     <div><label for="reply-body" class="sr-only">Message</label><textarea id="reply-body" maxlength="1600" required></textarea></div>
-    <div class="flex items-center justify-end gap-2"><span id="reply-count" class="section-hint mr-auto"></span><button id="reply-cancel" type="button">Cancel</button><button id="reply-send" type="submit" class="action"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i>Send</button></div>
+    <div class="flex items-center justify-end gap-2"><span id="reply-count" class="section-hint mr-auto"></span><label class="reply-later"><span class="sr-only">Send later at</span><input id="reply-at" type="datetime-local" title="Send later: pick a time, or leave empty to send now"></label><button id="reply-cancel" type="button">Cancel</button><button id="reply-send" type="submit" class="action"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i>Send</button></div>
   </form>
 
   <section id="outbox-panel" class="panel mb-6" hidden>

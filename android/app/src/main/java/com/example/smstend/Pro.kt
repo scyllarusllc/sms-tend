@@ -36,6 +36,9 @@ object Pro {
 
     private var client: BillingClient? = null
 
+    /** The open screen, told when Pro starts or ends (for example right after a purchase), on a billing thread. */
+    var listener: ((Boolean) -> Unit)? = null
+
     private fun client(context: Context): BillingClient = client ?: BillingClient.newBuilder(context.applicationContext)
         .setListener { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) handle(context.applicationContext, purchases.orEmpty())
@@ -71,7 +74,7 @@ object Pro {
         if (active || replace) {
             val was = prefs(context).getBoolean("active", false)
             prefs(context).edit().putBoolean("active", active).apply()
-            if (was != active) SyncService.apply(context)   // start or stop live sync to match
+            if (was != active) { SyncService.apply(context); listener?.invoke(active) }   // live sync, and the open screen
         }
         report(context, purchases)
         for (p in purchases) {

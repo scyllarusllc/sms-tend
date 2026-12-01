@@ -63,7 +63,10 @@ def stats() -> dict:
     pro_paid = sum(1 for u in users if u['pro_until'] > now)
     pro_staff = sum(1 for u in users if u['email'].lower() in config.PRO_EMAILS and u['pro_until'] <= now)
     seen = accounts.online()
-    messages = synced_hour = with_data = 0
+    messages = synced_hour = with_data = failed_day = stuck = 0
+    last_phone = {}
+    for p in phones:
+        last_phone[p['user_id']] = max(last_phone.get(p['user_id'], 0), p['used_at'])
     for u in users:
         path = accounts.USERS_DIR / f"{u['id']}.sqlite3"
         if path.exists():
@@ -71,6 +74,10 @@ def stats() -> dict:
             with_data += n > 0
             messages += n
             synced_hour += _count(path, 'SELECT COUNT(*) FROM messages WHERE received_at>?', ((now - 3600) * 1000,))
+            failed_day += _count(path, "SELECT COUNT(*) FROM outbox WHERE status='failed' AND updated_at>?", ((now - 86400) * 1000,))
+            stuck += _count(path, "SELECT COUNT(*) FROM outbox WHERE status='sending' AND updated_at<?", ((now - 600) * 1000,))
+    paying = [u for u in users if u['pro_until'] > now or u['email'].lower() in config.PRO_EMAILS]
+    quiet = sum(1 for u in paying if u['id'] in last_phone and last_phone[u['id']] < now - 86400)
     days = {}
     for d in range(29, -1, -1):
         day = datetime.fromtimestamp(now - d * 86400, timezone.utc).strftime('%Y-%m-%d')
@@ -88,8 +95,9 @@ def stats() -> dict:
         'pro': {'paid': pro_paid, 'staff': pro_staff},
         'phones': {'total': len(phones), 'day': sum(1 for p in phones if p['used_at'] > now - 86400)},
         'messages': {'total': messages, 'hour': synced_hour, 'accounts': with_data},
+        'health': {'quiet': quiet, 'pro': len(paying), 'failed': failed_day, 'stuck': stuck},
         'signups': [{'day': d, 'count': n} for d, n in days.items()],
         'funnel': funnel(users, now),
         'recent': [{'email': mask(u['email']), 'created': u['created_at'], 'pro': u['pro_until'] > now,
-                    'online': u['id'] in online_ids} for u in users[:10]],
+                    'online': u['id'] in online_ids, 'lastSync': last_phone.get(u['id'], 0)} for u in users[:10]],
     }

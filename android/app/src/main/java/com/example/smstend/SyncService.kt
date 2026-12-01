@@ -57,6 +57,7 @@ class SyncService : Service() {
             }
             if (ticks++ % 3 == 0) {
                 try { ReadSync.applyWebReads(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Website reads failed: ${e.message}") }
+                try { MeNotes.pull(this@SyncService) } catch (e: Exception) { Log.w(TAG, "My notes failed: ${e.message}") }
                 try { PhoneContacts.sync(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Contacts failed: ${e.message}") }
             }
             handler.postDelayed(this, POLL_MILLIS)
@@ -69,6 +70,7 @@ class SyncService : Service() {
         thread = HandlerThread("sync").apply { start() }
         handler = Handler(thread.looper)
         contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+        contentResolver.registerContentObserver(Telephony.Mms.CONTENT_URI, true, observer)   // picture messages too
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

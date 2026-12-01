@@ -20,7 +20,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // CalVer, like the publish-android convention: YYYY.M.D and YYMMDDxx (xx = release of the day).
-        versionCode = 26120102
+        versionCode = 26120103
         versionName = "2026.12.1"
         buildConfigField("String", "PRO_PRODUCT_ID", "\"pro_monthly\"")
         // smstend.com: the hosted website for Pro (Sign in with Google). The web OAuth client is the ID tokens' audience.
@@ -74,6 +74,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // Google Play services ask for androidx.fragment 1.1.0 (2019); Play flags that version, so use a current one.
     implementation("androidx.fragment:fragment:1.9.1")
+    testImplementation("junit:junit:4.13.2")
     // Sign in with Google (Credential Manager) for smstend.com: the system's account sheet, no Google password typed here.
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")

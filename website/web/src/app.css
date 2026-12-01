@@ -87,6 +87,15 @@
   .callout { @apply flex gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900; }
   .account-facts { @apply grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm; }
   .block-list { @apply divide-y divide-slate-100; }
+  .reply-later input { @apply w-auto py-1.5 text-xs; }
+  .notes-list { @apply max-h-[65vh] min-h-24; }
+  .note-photo img { @apply mb-1 max-h-72 max-w-full rounded-xl; }
+  .note-meta { @apply mt-1 flex items-center gap-2; }
+  .note-meta .message-time { @apply mt-0 mr-auto; }
+  .note-action { @apply min-h-0 border-0 bg-transparent p-1 text-xs opacity-70 shadow-none hover:opacity-100; }
+  .bubble-sent .note-action { @apply text-white; }
+  .note-preview { @apply flex items-center gap-3; }
+  .note-preview img { @apply max-h-24 rounded-lg; }
   .block-item { @apply flex items-center gap-3 py-2 text-sm; }
   .block-value { @apply flex-1 font-medium text-slate-900; }
   .account-facts dt { @apply text-slate-500; }

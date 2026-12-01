@@ -38,13 +38,3 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         }.start()
     }
 }
-
-/**
- * Picture and group messages (MMS). A default SMS app must accept them, but SMS Tend does not download or show MMS:
- * it says so in a notification, so you can switch back to your usual messaging app to read it.
- */
-class MmsReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        Notifier.mmsNotSupported(context)
-    }
-}

@@ -278,4 +278,6 @@ def delete_account(db: sqlite3.Connection, user_id: str) -> None:
         db.execute('DELETE FROM users WHERE id=?', (user_id,))
     for suffix in ('', '-wal', '-shm'):
         Path(str(path) + suffix).unlink(missing_ok=True)
+    import shutil
+    shutil.rmtree(str(path) + '.files', ignore_errors=True)   # photos in My notes
     log.info('Deleted account %s', user_id)

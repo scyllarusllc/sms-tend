@@ -25,8 +25,10 @@ object FullSync {
         running = true
         return try {
             val settings = SyncSettings(context)
-            val messages = SmsReader.readAll(context)
-            val added = SyncClient(settings).upload(messages)
+            // Every message on the phone, sent in batches (the website takes at most 5000 per request).
+            val messages = SmsReader.readAll(context, limit = Int.MAX_VALUE, names = true)
+            val client = SyncClient(settings)
+            val added = messages.chunked(2000).sumOf { client.upload(it) }
             settings.fullSyncedFor = settings.connection
             "Sent ${messages.size} messages, $added new on the website."
         } catch (e: Exception) {

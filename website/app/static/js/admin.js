@@ -43,6 +43,13 @@ function render(s) {
     tile('fa-solid fa-mobile-screen', 'Phones', fmt(s.phones.total), `${fmt(s.phones.day)} used in the last 24 h`),
     tile('fa-solid fa-message', 'Synced messages', fmt(s.messages.total), `${fmt(s.messages.hour)} in the last hour · ${fmt(s.messages.accounts)} accounts`),
   );
+  // Health: problems to look at. Each tile says in words whether all is well, so nothing relies on colour.
+  const h = s.health;
+  document.getElementById('admin-health').replaceChildren(
+    tile('fa-solid fa-satellite-dish', 'Phones gone quiet', fmt(h.quiet), h.quiet ? `of ${fmt(h.pro)} Pro accounts: no sync for over 24 h` : `all ${fmt(h.pro)} Pro accounts synced in the last 24 h`),
+    tile('fa-solid fa-triangle-exclamation', 'Failed replies', fmt(h.failed), h.failed ? 'in the last 24 h: the phone could not send them' : 'none in the last 24 h'),
+    tile('fa-solid fa-hourglass-half', 'Stuck replies', fmt(h.stuck), h.stuck ? 'taken by a phone over 10 min ago, no answer yet' : 'none'),
+  );
 
   const labels = s.signups.map(d => d.day.slice(5)), counts = s.signups.map(d => d.count);
   if (!chart) {
@@ -67,7 +74,7 @@ function render(s) {
   document.getElementById('table-signups').replaceChildren(table(['Day', 'New accounts'], s.signups.map(d => [d.day, d.count])));
 
   document.getElementById('admin-recent').replaceChildren(s.recent.length
-    ? table(['Account', 'Joined', 'Pro', 'Now'], s.recent.map(r => [r.email, when(r.created), r.pro ? 'Yes' : '—', r.online ? 'Online' : '—']))
+    ? table(['Account', 'Joined', 'Pro', 'Last sync', 'Now'], s.recent.map(r => [r.email, when(r.created), r.pro ? 'Yes' : '—', r.lastSync ? when(r.lastSync) : '—', r.online ? 'Online' : '—']))
     : el('p', 'No accounts yet.', 'section-hint'));
   latest = s;
   renderFunnel();

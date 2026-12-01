@@ -198,7 +198,12 @@ function closePerson() {
 
 const STATUS = {queued: ['Waiting for phone', 'badge tone-warn', 'clock'], sending: ['Sending', 'badge tone-warn', 'send'],
                 sent: ['Sent', 'badge tone-ok', 'check'], failed: ['Failed', 'badge tone-bad', 'warn']};
-function statusBadge(status) {
+function statusBadge(status, scheduledFor) {
+  if (status === 'queued' && scheduledFor) {   // scheduled: when it will go
+    const badge = el('span', undefined, 'badge');
+    badge.append(icon('clock'), 'Sends ' + new Date(scheduledFor).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}));
+    return badge;
+  }
   const [label, cls, name] = STATUS[status] || [status, 'badge', 'hourglass'];
   const badge = el('span', undefined, cls);
   badge.append(icon(name), label);
@@ -289,7 +294,7 @@ async function loadConversation() {
   for (const r of data.replies) {   // Replies still on their way (or failed) sit at the end.
     const item = el('li', undefined, 'bubble bubble-sent bubble-pending');
     const meta = el('div', undefined, 'bubble-meta');
-    meta.append(statusBadge(r.status), timeEl(r.updatedAt));
+    meta.append(statusBadge(r.status, r.scheduledFor), timeEl(r.updatedAt));
     const undo = undoButton(r);
     if (undo) meta.append(undo);
     item.append(withLinks('p', r.body, 'bubble-body'), meta);
@@ -382,7 +387,7 @@ async function loadSender() {
   for (const r of replies.filter(r => !numberFilter || r.number === numberFilter)) {
     const item = el('li', undefined, 'bubble bubble-sent bubble-pending');
     const meta = el('div', undefined, 'bubble-meta');
-    meta.append(statusBadge(r.status), timeEl(r.updatedAt));
+    meta.append(statusBadge(r.status, r.scheduledFor), timeEl(r.updatedAt));
     const undo = undoButton(r);
     if (undo) meta.append(undo);
     item.append(withLinks('p', r.body, 'bubble-body'), meta);
@@ -552,10 +557,15 @@ replyForm.addEventListener('submit', async event => {
   event.preventDefault();
   replySend.disabled = true;
   try {
-    await request('/api/outbox', 'POST', {address: replyAddress, body: replyBody.value});
+    const at = document.getElementById('reply-at');
+    const sendAt = at.value ? new Date(at.value).getTime() : null;
+    if (sendAt && sendAt < Date.now()) throw new Error('Pick a time in the future, or clear it to send now.');
+    await request('/api/outbox', 'POST', {address: replyAddress, body: replyBody.value, sendAt});
     replyBody.value = '';
+    at.value = '';
     countReply();
-    notify('Sending in 10 seconds: press Undo to stop it.');
+    notify(sendAt ? 'Scheduled. Your phone sends it at ' + new Date(sendAt).toLocaleString() + '; cancel it in the outbox until then.'
+                  : 'Sending in 10 seconds: press Undo to stop it.');
     if (view === 'messages') closeReply();
     else await loadConversation();
     loadOutbox();
@@ -568,7 +578,7 @@ let outboxTimer;
 
 // Undo: a reply waits 10 s on the server (sendAt) before the phone may take it. Until then: "Undo (7 s)".
 function undoButton(r) {
-  if (r.status !== 'queued' || !r.sendAt || r.sendAt <= Date.now()) return null;
+  if (r.status !== 'queued' || r.scheduledFor || !r.sendAt || r.sendAt <= Date.now()) return null;
   const b = el('button', undefined, 'message-reply danger');
   b.type = 'button';
   const label = el('span');
@@ -596,7 +606,7 @@ function undoButton(r) {
 function outboxRow(r) {
   const item = el('li', undefined, 'message-item');
   const meta = el('div', undefined, 'message-meta');
-  meta.append(el('span', '→ ' + r.address, 'message-address'), statusBadge(r.status),
+  meta.append(el('span', '→ ' + r.address, 'message-address'), statusBadge(r.status, r.scheduledFor),
               timeEl(r.updatedAt, r.deviceId ? ' · ' + r.deviceId : ''));
   const undo = undoButton(r);
   if (undo) meta.append(undo);

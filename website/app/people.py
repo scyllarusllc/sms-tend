@@ -173,7 +173,7 @@ def conversation(db: sqlite3.Connection, key: str) -> dict | None:
     saved = saved_names(db).get(key)
     name = saved or phone_name
     sent = sum(1 for r in rows if r['type'] == 'sent')
-    replies = [dict(r) for r in db.execute("SELECT id,address,body,status,error,created_at,updated_at FROM outbox "
+    replies = [dict(r) for r in db.execute("SELECT id,address,body,status,error,created_at,updated_at,send_at FROM outbox "
                                            "WHERE status IN ('queued','sending','failed') ORDER BY id")
                if person_key(r['address']) == key]
     return {
@@ -189,7 +189,7 @@ def conversation(db: sqlite3.Connection, key: str) -> dict | None:
                       'deviceId': r['device_id'], 'unread': bool(r['unread']),
                       'topics': topic_rules.topics_for(r['body'])} for r in rows],
         'replies': [{'id': r['id'], 'body': r['body'], 'status': r['status'], 'error': r['error'],
-                     'updatedAt': r['updated_at'], 'sendAt': r['created_at'] + 10_000} for r in replies],
+                     'updatedAt': r['updated_at'], 'sendAt': r['created_at'] + 10_000, 'scheduledFor': r['send_at']} for r in replies],
     }
 
 

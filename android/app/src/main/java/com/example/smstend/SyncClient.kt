@@ -89,9 +89,10 @@ class SyncClient(private val settings: SyncSettings) {
     /** Returns how many messages the server added (duplicates are ignored server-side). */
     fun upload(messages: List<SmsMessageData>): Int {
         if (messages.isEmpty() || !settings.uploadConsent) return 0   // nothing leaves the phone before the disclosure
-        val payload = JSONArray().apply {
-            messages.forEach { put(it.toJson(settings.deviceId)) }
+        val payload = JSONArray().apply {   // "Me" (My notes) is already on the website as notes
+            messages.filter { it.address != MeNotes.SENDER }.forEach { put(it.toJson(settings.deviceId)) }
         }
+        if (payload.length() == 0) return 0
         val conn = URL("${settings.serverUrl}/api/messages").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
@@ -164,6 +165,40 @@ class SyncClient(private val settings: SyncSettings) {
     private fun post(path: String, json: String): String {
         check(settings.uploadConsent) { "Upload disclosure not accepted yet" }
         return request(path, json)
+    }
+
+    /** A note in My notes (see MeNotes). `photo` is a path on the website, e.g. /api/notes/7/photo. */
+    data class Note(val id: Long, val body: String, val from: String, val createdAt: Long, val photo: String?, val photoType: String?)
+
+    fun notes(since: Long): List<Note> {
+        val conn = URL("${settings.serverUrl}/api/notes?since=$since").openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 10_000; conn.readTimeout = 20_000
+            conn.setRequestProperty("Authorization", "Bearer ${settings.token}")
+            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+            val list = JSONObject(conn.inputStream.bufferedReader().readText()).getJSONArray("notes")
+            return (0 until list.length()).map { i ->
+                val n = list.getJSONObject(i)
+                Note(n.getLong("id"), n.optString("body"), n.optString("from"), n.getLong("createdAt"),
+                     n.optString("photo").takeIf { it.isNotEmpty() && it != "null" }, n.optString("photoType").takeIf { it.isNotEmpty() && it != "null" })
+            }
+        } finally { conn.disconnect() }
+    }
+
+    fun download(path: String): ByteArray {
+        val conn = URL("${settings.serverUrl}$path").openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 10_000; conn.readTimeout = 60_000
+            conn.setRequestProperty("Authorization", "Bearer ${settings.token}")
+            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+            return conn.inputStream.use { it.readBytes() }
+        } finally { conn.disconnect() }
+    }
+
+    fun sendNote(body: String, photoBase64: String?, photoType: String?) {
+        val json = JSONObject().put("body", body)
+        if (photoBase64 != null) json.put("photo", photoBase64).put("photoType", photoType)
+        request("/api/notes", json.toString())
     }
 
     /** POST with this phone's token. Unlike [post] it sends no messages, so it needs no upload consent. */

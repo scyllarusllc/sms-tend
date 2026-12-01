@@ -140,11 +140,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+        contentResolver.registerContentObserver(Telephony.Mms.CONTENT_URI, true, observer)   // picture messages too
         when {
             selected == 0 && list != null -> loadConversations()   // keep the scroll position
             selected != 1 -> showPage()                            // Sync keeps what you are typing
         }
         val wasPro = Pro.isActive(this)
+        Pro.listener = { main.post { showPage(); autoSync() } }   // a purchase finishing while this screen is open
         Pro.refresh(this) { active -> main.post { if (active != wasPro) showPage(); autoSync() } }
         autoSync()
     }
@@ -158,6 +160,11 @@ class MainActivity : Activity() {
             val text = FullSync.run(this)
             main.post { syncStatus?.text = text }
         }.start()
+    }
+
+    override fun onDestroy() {
+        if (Pro.listener != null) Pro.listener = null
+        super.onDestroy()
     }
 
     override fun onPause() {
@@ -375,7 +382,7 @@ class MainActivity : Activity() {
             top.addView(text(ago(c.last.timestamp), 12f, false, MUTED), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
             addView(top)
             if (c.name.isNotEmpty()) add(text(c.address, 12f, false, MUTED), 2)
-            add(text((if (c.last.type == "sent") "You: " else "") + c.last.body.replace(Regex("\\s+"), " "), 13f, false, if (unread) TEXT else MUTED)
+            add(text((if (c.last.type == "sent") "You: " else "") + c.last.webBody.replace(Regex("\\s+"), " "), 13f, false, if (unread) TEXT else MUTED)
                 .apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
             contentDescription = (c.name.ifEmpty { c.address }) + if (unread) ", ${c.unread} unread" else ""
             setOnClickListener {
@@ -533,7 +540,10 @@ class MainActivity : Activity() {
         site.add(line, 10)
         site.add(text("As ${settings.googleEmail}. Read and reply at smstend.com: sign in there with the same Google account.", 13f, false, MUTED), 6)
         if (pro) site.add(button("Sync all SMS", true) { withUploadConsent { syncAll() } }, 16)
-        else site.add(text("Start SMS Tend Pro below (7 days free) and your messages sync to smstend.com.", 14f, true, MINT), 14)
+        else {
+            site.add(text("Your messages sync to smstend.com with SMS Tend Pro: 7 days free, then US$1.99 a month.", 14f, false, MUTED), 14)
+            site.add(button("Start free trial", true) { offerPro(direct = true) }, 12)
+        }
         site.add(button("Sign out", false) {
             android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Sign out of smstend.com?")
@@ -578,7 +588,7 @@ class MainActivity : Activity() {
                                 withUploadConsent {
                                     Thread { runCatching { SyncClient(settings).reportConsent() } }.start()
                                     if (pro || Pro.isActive(this@MainActivity)) syncAll()
-                                    else syncStatus?.text = "Signed in as $email. Start SMS Tend Pro below: your messages then sync by themselves."
+                                    else { syncStatus?.text = "Signed in as $email."; offerPro() }   // the trial is the next step
                                 }
                             }.onFailure { e ->
                                 failed(when (e) {
@@ -708,8 +718,39 @@ class MainActivity : Activity() {
             main.post {
                 if (Pro.isActive(this) != wasPro) { SyncService.apply(this); showPage() }
                 syncStatus?.text = text
+                if (text.contains("HTTP 402")) { syncStatus?.text = "Syncing to smstend.com needs SMS Tend Pro."; offerPro() }
             }
         }.start()
+    }
+
+    /**
+     * SMS Tend Pro, offered where it is needed: right after signing in to smstend.com without it, or when smstend.com
+     * refuses a sync (402). One sheet with Google Play's own price and trial, and one tap to start it. Asked at most once
+     * per app session, so it never nags; the "Start free trial" button is always there for later. `direct` (that button):
+     * straight to Google Play's purchase sheet.
+     */
+    private var proOffered = false
+    private fun offerPro(direct: Boolean = false) {
+        if (!direct && (proOffered || Pro.isActive(this))) return
+        proOffered = true
+        Pro.loadProduct(this) { details ->
+            main.post {
+                if (isFinishing) return@post
+                if (details == null) {
+                    android.widget.Toast.makeText(this, "Pro is not available here (it needs SMS Tend from Google Play).", android.widget.Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                val start = { if (!Pro.buy(this, details)) android.widget.Toast.makeText(this, "Google Play could not start the purchase.", android.widget.Toast.LENGTH_LONG).show() }
+                if (direct) { start(); return@post }
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("Sync to smstend.com with Pro")
+                    .setMessage("Read and reply to your SMS from any browser, with live sync and replies sent by this phone.\n\n" +
+                        (Pro.describe(details) ?: "US$1.99 a month") + ". Cancel any time in Google Play; nothing is charged if you cancel during the trial.")
+                    .setPositiveButton("Start free trial") { _, _ -> start() }
+                    .setNegativeButton("Not now", null)
+                    .show()
+            }
+        }
     }
 
     // ------------------------------------------------------------------ Phone

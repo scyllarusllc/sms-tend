@@ -54,6 +54,18 @@ object SmsReader {
                 )
             }
         }
+        // Picture and group messages (MMS) join the list everywhere the whole store is read (sync, conversations).
+        if (selection == null) {
+            val mms = MmsStore.read(context, limit = limit).map { it.toMessage(context, names) }
+            return (result + mms).sortedByDescending { it.timestamp }.take(limit)
+        }
         return result
+    }
+
+    fun MmsStore.Mms.toMessage(context: Context, names: Boolean): SmsMessageData {
+        val contacts = ContactNames(context)
+        return SmsMessageData(address = address, body = text, timestamp = date, type = if (inbox) "inbox" else "sent",
+            name = if (names) contacts.nameFor(address) else contacts.cached(address).orEmpty(), read = read,
+            providerId = -id, threadId = threadId, images = images)
     }
 }

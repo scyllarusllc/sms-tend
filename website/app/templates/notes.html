@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-shell max-w-3xl">
+  <section class="page-intro">
+    <div>
+      <p class="eyebrow">My notes</p>
+      <h1>Send to yourself</h1>
+      <p class="intro-copy">Text, links and photos between this website and your phone. Not SMS: nothing goes through your carrier, and it costs nothing.</p>
+    </div>
+  </section>
+  <section class="panel">
+    <ol id="notes" class="bubbles notes-list" aria-live="polite"></ol>
+    <p id="notes-empty" class="section-hint" hidden>Nothing yet. Write a note here, or send one from the SMS Tend app (Messages → My notes, or long-press any message).</p>
+    <form id="note-form" class="mt-4 space-y-3">
+      <label for="note-body" class="sr-only">Note</label>
+      <textarea id="note-body" maxlength="10000" placeholder="Write a note, paste a link, or paste a picture (Ctrl/⌘+V)"></textarea>
+      <div id="note-preview" class="note-preview" hidden><img alt="Photo to send"><button type="button" id="note-photo-clear"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Remove photo</button></div>
+      <div class="flex items-center justify-end gap-2">
+        <label class="button mr-auto" for="note-photo"><i class="fa-regular fa-image" aria-hidden="true"></i>Photo</label>
+        <input id="note-photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="sr-only">
+        <button id="note-send" type="submit" class="action"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i>Send to my phone</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/notes.js') }}" defer></script>{% endblock %}

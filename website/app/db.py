@@ -45,6 +45,15 @@ CREATE TABLE IF NOT EXISTS contacts (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    body TEXT NOT NULL,
+    photo TEXT,                              -- file name in <database>.files/, or NULL
+    photo_type TEXT,
+    source TEXT NOT NULL,                    -- web or phone: where it was written
+    created_at INTEGER NOT NULL              -- ms since epoch
+);
+CREATE INDEX IF NOT EXISTS notes_created ON notes(created_at DESC);
 CREATE TABLE IF NOT EXISTS blocks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,                      -- number (a person key) or keyword (matched in received text, any case)
@@ -70,6 +79,9 @@ ADDITIONS: dict[str, dict[str, str]] = {
     },
     'sessions': {
         'user_id': "TEXT NOT NULL DEFAULT 'admin'",   # who signed in (hosted mode: an account; otherwise the admin)
+    },
+    'outbox': {
+        'send_at': 'INTEGER',   # scheduled send (ms since epoch); NULL = as soon as the undo window has passed
     },
     'messages': {
         'name': "TEXT NOT NULL DEFAULT ''",   # contact name from the phone's address book, if shared

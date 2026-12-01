@@ -307,6 +307,7 @@ ADDRESS_CHARS = set('+0123456789 ()-.#*')
 class ReplyIn(BaseModel):
     address: str = Field(min_length=1, max_length=64)
     body: str = Field(min_length=1, max_length=1600)
+    sendAt: int | None = Field(None, ge=0, le=10**14, description='schedule: send at this time (ms since epoch)')
 
 
 class ResultIn(BaseModel):
@@ -321,7 +322,7 @@ UNDO_MS = 10_000   # a reply written on the website waits this long before a pho
 def _outbox_row(r) -> dict:
     return {'id': r['id'], 'address': r['address'], 'body': r['body'], 'status': r['status'], 'error': r['error'],
             'deviceId': r['device_id'], 'createdAt': r['created_at'], 'updatedAt': r['updated_at'],
-            'sendAt': r['created_at'] + UNDO_MS}
+            'sendAt': r['created_at'] + UNDO_MS, 'scheduledFor': r['send_at']}
 
 
 @router.post('/api/outbox')
@@ -332,9 +333,15 @@ def queue_reply(body: ReplyIn, _session: dict = Depends(require_csrf), db=Depend
     if not body.body.strip():
         raise HTTPException(400, 'body: write a message')
     now = int(time.time() * 1000)
+    send_at = body.sendAt
+    if send_at is not None:
+        if send_at <= now + UNDO_MS:
+            send_at = None   # "now" or the past: an ordinary reply
+        elif send_at > now + 366 * 86400 * 1000:
+            raise HTTPException(400, 'sendAt: schedule at most a year ahead')
     with db:
-        cursor = db.execute('INSERT INTO outbox(address,body,status,created_at,updated_at) VALUES (?,?,?,?,?)',
-                            (address, body.body, 'queued', now, now))
+        cursor = db.execute('INSERT INTO outbox(address,body,status,created_at,updated_at,send_at) VALUES (?,?,?,?,?,?)',
+                            (address, body.body, 'queued', now, now, send_at))
     return {'reply': _outbox_row(db.execute('SELECT * FROM outbox WHERE id=?', (cursor.lastrowid,)).fetchone())}
 
 
@@ -360,8 +367,8 @@ def claim_replies(deviceId: str = Body('unknown', embed=True, max_length=128), _
     Replies younger than UNDO_MS stay behind, so the writer can still undo them."""
     now = int(time.time() * 1000)
     with db:   # One transaction: two phones polling at once never get the same reply.
-        rows = db.execute("SELECT * FROM outbox WHERE status='queued' AND created_at<=? ORDER BY id LIMIT 20",
-                          (now - UNDO_MS,)).fetchall()
+        rows = db.execute("SELECT * FROM outbox WHERE status='queued' AND created_at<=? AND COALESCE(send_at,0)<=? "
+                          "ORDER BY id LIMIT 20", (now - UNDO_MS, now)).fetchall()
         db.executemany("UPDATE outbox SET status='sending',device_id=?,updated_at=? WHERE id=? AND status='queued'",
                        [(deviceId.strip() or 'unknown', now, r['id']) for r in rows])
     return {'replies': [{'id': r['id'], 'address': r['address'], 'body': r['body']} for r in rows]}

@@ -46,7 +46,10 @@ class ThreadActivity : Activity() {
             val bubble = column().apply {
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 background = shape(if (mine) MINT else CARD, 20, !mine)
-                addView(text(m.body, 15f, false, if (mine) ON_MINT else TEXT).apply { setTextIsSelectable(true) })
+                m.images.forEach { addView(picture(it, m), android.widget.LinearLayout.LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }) }
+                if (m.body.isNotEmpty() || m.images.isEmpty())
+                    addView(text(m.body, 15f, false, if (mine) ON_MINT else TEXT))
+                setOnLongClickListener { messageMenu(m); true }   // Copy, Send to me
                 add(text(ago(m.timestamp), 11f, false, if (mine) 0xB304130C.toInt() else MUTED), 4)
             }
             return FrameLayout(this@ThreadActivity).apply {
@@ -55,6 +58,61 @@ class ThreadActivity : Activity() {
                     if (mine) Gravity.END else Gravity.START).apply { if (mine) leftMargin = dp(56) else rightMargin = dp(56) })
             }
         }
+    }
+
+    /** Long-press a message: copy its text, or send it to yourself (My notes on the website, and the "Me" conversation). */
+    private fun messageMenu(m: SmsMessageData) {
+        val options = arrayOf("Copy text", "Send to me")
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("SMS", m.body))
+                        android.widget.Toast.makeText(this, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> Thread {
+                        val photo = m.images.firstOrNull()?.let { android.net.Uri.parse("content://mms/part/$it") }
+                        val who = m.name.ifEmpty { m.address }
+                        val text = if (m.address == MeNotes.SENDER) m.body else "$who: ${m.body}".trim().trimEnd(':')
+                        val result = runCatching { MeNotes.send(this, text, photo) }
+                        main.post {
+                            android.widget.Toast.makeText(this, result.fold({ "Sent to me" }, { it.message ?: "Could not send it to you" }),
+                                android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }.start()
+                }
+            }
+            .show()
+    }
+
+    // MMS pictures: decoded off the main thread, scaled to about the bubble's width, kept while the screen is open.
+    private val pictures = HashMap<Long, android.graphics.Bitmap?>()
+
+    private fun picture(partId: Long, m: SmsMessageData): View {
+        val uri = android.net.Uri.parse("content://mms/part/$partId")
+        val view = android.widget.ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = android.widget.ImageView.ScaleType.FIT_START
+            contentDescription = "Picture"
+            setOnClickListener {   // full size in the phone's gallery or photo viewer
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+            }
+            setOnLongClickListener { messageMenu(m); true }   // same menu as the text
+        }
+        if (pictures.containsKey(partId)) { pictures[partId]?.let(view::setImageBitmap); return view }
+        pictures[partId] = null
+        Thread {
+            val bitmap = runCatching {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= dp(220)) sample *= 2
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+            }.getOrNull()
+            main.post { pictures[partId] = bitmap; adapter.notifyDataSetChanged() }
+        }.start()
+        return view
     }
 
     private val observer = object : ContentObserver(main) {
@@ -154,6 +212,7 @@ class ThreadActivity : Activity() {
     override fun onResume() {
         super.onResume()
         contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+        contentResolver.registerContentObserver(Telephony.Mms.CONTENT_URI, true, observer)   // picture messages too
         if (address.isNotEmpty() && ContactNames(this).cached(address) == "") { ContactNames.forget(address); showName() }   // back from "Add contact"
         load()
     }
@@ -180,7 +239,9 @@ class ThreadActivity : Activity() {
         send.isEnabled = false
         send.alpha = 0.5f
         Thread {
-            val error = SmsSender.send(applicationContext, address, body)
+            // "Me" is My notes, not a phone number: post a note (website + this conversation) instead of an SMS.
+            val error = if (address == MeNotes.SENDER) runCatching { MeNotes.send(applicationContext, body, null) }.exceptionOrNull()?.let { it.message ?: "Could not send it" }
+                        else SmsSender.send(applicationContext, address, body)
             main.post {
                 send.isEnabled = true
                 send.alpha = 1f

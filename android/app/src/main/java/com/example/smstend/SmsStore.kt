@@ -55,9 +55,10 @@ object SmsStore {
         }
     }
 
-    /** Marks every received SMS in a conversation read. */
+    /** Marks every received SMS (and MMS) in a conversation read. */
     fun markThreadRead(context: Context, threadId: Long): Int {
         if (!isDefault(context)) return 0
+        MmsStore.markThreadRead(context, threadId)
         val values = ContentValues().apply { put(Telephony.Sms.READ, 1); put(Telephony.Sms.SEEN, 1) }
         return try {
             context.contentResolver.update(Telephony.Sms.Inbox.CONTENT_URI, values,
@@ -115,6 +116,9 @@ object SmsStore {
     }
 
     /** One conversation, oldest first. */
-    fun thread(context: Context, threadId: Long): List<SmsMessageData> =
-        SmsReader.readAll(context, 2000, "${Telephony.Sms.THREAD_ID}=?", arrayOf(threadId.toString())).reversed()
+    fun thread(context: Context, threadId: Long): List<SmsMessageData> {
+        val sms = SmsReader.readAll(context, 2000, "${Telephony.Sms.THREAD_ID}=?", arrayOf(threadId.toString()))
+        val mms = with(SmsReader) { MmsStore.read(context, threadId, 500).map { it.toMessage(context, true) } }
+        return (sms + mms).sortedBy { it.timestamp }
+    }
 }

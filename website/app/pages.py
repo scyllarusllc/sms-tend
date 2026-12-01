@@ -40,6 +40,7 @@ NAV = [
     ('/dashboard', 'Dashboard', 'fa-chart-line', True),
     ('/messages', 'Messages', 'fa-message', True),
     ('/contacts', 'Contacts', 'fa-address-book', True),
+    ('/notes', 'My notes', 'fa-note-sticky', True),
     ('/settings', 'Settings', 'fa-gear', True),
     ('/privacy', 'Privacy', 'fa-shield-halved', False),
 ]
@@ -109,6 +110,14 @@ def messages(request: Request, session: dict | None = Depends(current_session)):
         return RedirectResponse('/login?next=/messages', status_code=303)
     return render(request, 'messages.html', 'Messages', session, email=session['email'],
                   origin=config.ORIGIN, device_token_set=(bool(config.DEVICE_TOKEN) or config.HOSTED))
+
+
+@router.get('/notes', response_class=HTMLResponse)
+def notes_page(request: Request, session: dict | None = Depends(current_session)):
+    """My notes: text and photos sent to yourself, between the website and the phone."""
+    if not session:
+        return RedirectResponse('/login?next=/notes', status_code=303)
+    return render(request, 'notes.html', 'My notes', session)
 
 
 @router.get('/contacts', response_class=HTMLResponse)

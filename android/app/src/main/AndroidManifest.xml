@@ -121,6 +121,18 @@
             android:name=".SmsSentReceiver"
             android:exported="false" />
 
+        <!-- MMS: Android tells us when a picture message has been downloaded (MmsStore.kt). -->
+        <receiver
+            android:name=".MmsDownloadedReceiver"
+            android:exported="false" />
+
+        <!-- Where Android's MMS service writes downloaded picture messages; it gets a one-off write grant. -->
+        <provider
+            android:name=".MmsFileProvider"
+            android:authorities="${applicationId}.mmsfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- "Mark as read" on SMS notifications. -->
         <receiver
             android:name=".NotificationActionReceiver"
