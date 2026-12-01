@@ -38,8 +38,9 @@ object SmsStore {
         })
 
     /** Stores an SMS this phone sent (or failed to send). The system does this itself for other apps, not for the default one. */
-    fun insertSent(context: Context, address: String, body: String, date: Long, failed: Boolean): Uri? =
+    fun insertSent(context: Context, address: String, body: String, date: Long, failed: Boolean, subId: Int = -1): Uri? =
         insert(context, if (failed) Telephony.Sms.CONTENT_URI else Telephony.Sms.Sent.CONTENT_URI, ContentValues().apply {
+            if (subId >= 0) put(Telephony.Sms.SUBSCRIPTION_ID, subId)
             put(Telephony.Sms.ADDRESS, address)
             put(Telephony.Sms.BODY, body)
             put(Telephony.Sms.DATE, date)

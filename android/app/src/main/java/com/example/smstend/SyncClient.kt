@@ -201,6 +201,25 @@ class SyncClient(private val settings: SyncSettings) {
         request("/api/notes", json.toString())
     }
 
+    /** Any method with this phone's token (pins, folders, prefs: no messages, so no upload consent needed). */
+    fun call(method: String, path: String, json: String? = null): String {
+        val conn = URL("${settings.serverUrl}$path").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 20_000
+            conn.setRequestProperty("Authorization", "Bearer ${settings.token}")
+            if (json != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(json.toByteArray()) }
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code ${conn.errorStream?.bufferedReader()?.readText().orEmpty()}")
+            return conn.inputStream.bufferedReader().readText()
+        } finally { conn.disconnect() }
+    }
+
     /** POST with this phone's token. Unlike [post] it sends no messages, so it needs no upload consent. */
     private fun request(path: String, json: String): String {
         val conn = URL("${settings.serverUrl}$path").openConnection() as HttpURLConnection

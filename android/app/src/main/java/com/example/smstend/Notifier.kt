@@ -24,15 +24,18 @@ object Notifier {
     }
 
     fun received(context: Context, m: SmsMessageData) {
+        ConversationsWidget.refresh(context)
+        if (Organize.isBlocked(context, m.address, m.body)) return   // blocked on your website: stored, never announced
         val manager = manager(context) ?: return
+        val secret = Organize.isPrivate(context, m.address)            // private: who and what stay off the lock screen
         val threadId = try { SmsStore.threadIdFor(context, m.address) } catch (e: Exception) { 0L }
         val open = PendingIntent.getActivity(context, threadId.toInt(),
             ThreadActivity.intent(context, threadId, m.address), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(notificationId(threadId), Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(m.name.ifEmpty { m.address })
-            .setContentText(m.body)
-            .setStyle(Notification.BigTextStyle().bigText(m.body))
+            .setContentTitle(if (secret) context.getString(R.string.private_title) else m.name.ifEmpty { m.address })
+            .setContentText(if (secret) context.getString(R.string.private_text) else m.body)
+            .setStyle(Notification.BigTextStyle().bigText(if (secret) context.getString(R.string.private_text) else m.body))
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -57,10 +60,14 @@ object Notifier {
 
     /** A new picture or group message, stored and ready to read. */
     fun receivedMms(context: Context, m: MmsStore.Mms) {
+        ConversationsWidget.refresh(context)
+        if (Organize.isBlocked(context, m.address, m.text)) return
         val manager = manager(context) ?: return
-        val name = ContactNames(context).nameFor(m.address).ifEmpty { m.address }
-        val text = listOfNotNull(if (m.images.isNotEmpty()) context.getString(R.string.mms_photo, m.images.size) else null,
-                                 m.text.takeIf { it.isNotEmpty() }).joinToString(" ")
+        val secret = Organize.isPrivate(context, m.address)
+        val name = if (secret) context.getString(R.string.private_title) else ContactNames(context).nameFor(m.address).ifEmpty { m.address }
+        val text = if (secret) context.getString(R.string.private_text) else
+            listOfNotNull(if (m.images.isNotEmpty()) context.getString(R.string.mms_photo, m.images.size) else null,
+                          m.text.takeIf { it.isNotEmpty() }).joinToString(" ")
         val open = PendingIntent.getActivity(context, m.threadId.toInt(), ThreadActivity.intent(context, m.threadId, m.address),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(notificationId(m.threadId), Notification.Builder(context, CHANNEL)

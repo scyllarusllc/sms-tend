@@ -5,7 +5,13 @@
     <string name="sync_notification_replies">Keeping the website up to date and sending its replies</string>
     <string name="messages_channel">Messages</string>
     <string name="mark_read">Mark as read</string>
+    <string name="private_title">Private conversation</string>
+    <string name="private_text">New message</string>
     <string name="mms_photo">📷 %1$d photo(s)</string>
     <string name="mms_failed_title">Picture message from %1$s not downloaded</string>
     <string name="mms_failed_text">Turn on mobile data and ask them to send it again. Picture messages download over mobile data, not Wi-Fi.</string>
+    <string name="widget_title">SMS Tend</string>
+    <string name="widget_new">New message</string>
+    <string name="widget_empty">No messages yet.</string>
+    <string name="widget_description">Your newest conversations, one tap away.</string>
 </resources>

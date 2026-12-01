@@ -47,6 +47,92 @@ object MmsPdu {
         Message(h.from, h.to, h.cc, h.date, h.subject, h.messageId, h.transactionId, parts)
     }.getOrNull()
 
+    // ------------------------------------------------------------------ sending
+    const val TYPE_SEND_REQ = 0x80
+
+    /**
+     * An m-send-req: what this phone hands to Android's MMS service to send a picture message.
+     * multipart/related with a small SMIL layout first (what carriers and other phones expect), then the parts.
+     * "From" is left to the carrier (insert-address token).
+     */
+    fun encodeSendReq(to: List<String>, parts: List<Part>, transactionId: String = "T" + System.currentTimeMillis().toString(16)): ByteArray {
+        val out = ByteArrayOutputStream()
+        fun text(s: String) { out.write(s.toByteArray(Charsets.UTF_8)); out.write(0) }
+        out.write(0x80 or MESSAGE_TYPE); out.write(TYPE_SEND_REQ)
+        out.write(0x80 or TRANSACTION_ID); text(transactionId)
+        out.write(0x80 or 0x0D); out.write(0x92)                            // X-Mms-MMS-Version 1.2
+        out.write(0x80 or DATE); longInteger(out, System.currentTimeMillis() / 1000)
+        out.write(0x80 or FROM); out.write(1); out.write(0x81)             // From: insert-address (the carrier fills it in)
+        to.forEach { out.write(0x80 or TO); text(toAddress(it)) }
+        out.write(0x80 or 0x0A); out.write(0x80)                          // X-Mms-Message-Class: personal
+        out.write(0x80 or 0x06); out.write(0x81)                          // X-Mms-Delivery-Report: no
+        out.write(0x80 or 0x10); out.write(0x81)                          // X-Mms-Read-Report: no
+
+        val smil = Part("application/smil", "smil.xml", 106, smil(parts).toByteArray())
+        val all = listOf(smil) + parts
+        // Content-Type: multipart/related; start=<smil>; type=application/smil
+        val ct = ByteArrayOutputStream().apply {
+            write(0x80 or 0x33)
+            write(0x80 or 0x0A); write("<smil>".toByteArray()); write(0)      // Start
+            write(0x80 or 0x09); write("application/smil".toByteArray()); write(0)   // Type
+        }.toByteArray()
+        out.write(0x80 or CONTENT_TYPE); valueLength(out, ct.size); out.write(ct)
+
+        uintvar(out, all.size)
+        all.forEachIndexed { i, p ->
+            val id = if (i == 0) "smil" else "part$i"
+            val headers = ByteArrayOutputStream().apply {
+                write(partContentType(p))
+                write(0x80 or 0x40); write('"'.code); write("<$id>".toByteArray()); write(0)        // Content-ID
+                write(0x8E); write(p.name.ifEmpty { id }.toByteArray()); write(0)                   // Content-Location
+            }.toByteArray()
+            uintvar(out, headers.size); uintvar(out, p.data.size)
+            out.write(headers); out.write(p.data)
+        }
+        return out.toByteArray()
+    }
+
+    /** A phone number as an MMS address ("+15551234567/TYPE=PLMN"); an email stays as it is. */
+    private fun toAddress(a: String): String {
+        val clean = a.filter { it.isDigit() || it == '+' }
+        return if ('@' in a || clean.isEmpty()) a else "$clean/TYPE=PLMN"
+    }
+
+    private fun partContentType(p: Part): ByteArray = ByteArrayOutputStream().apply {
+        if (p.isText) {   // text/plain; charset=utf-8
+            write(3); write(0x80 or 0x03); write(0x81); write(0x80 or 106)
+        } else {
+            val type = p.contentType.toByteArray()
+            write(type); write(0)
+        }
+    }.toByteArray()
+
+    /** One slide: the picture(s) then the text, as phones lay them out. */
+    private fun smil(parts: List<Part>): String {
+        val body = parts.mapIndexed { i, p ->
+            val src = p.name.ifEmpty { "part${i + 1}" }
+            if (p.isText) "<text src=\"$src\" region=\"Text\"/>" else "<img src=\"$src\" region=\"Image\"/>"
+        }.joinToString("")
+        return "<smil><head><layout><root-layout/><region id=\"Image\" top=\"0\" left=\"0\" height=\"80%\" width=\"100%\" fit=\"meet\"/>" +
+            "<region id=\"Text\" top=\"80%\" left=\"0\" height=\"20%\" width=\"100%\" fit=\"scroll\"/></layout></head>" +
+            "<body><par dur=\"5000ms\">$body</par></body></smil>"
+    }
+
+    private fun uintvar(out: ByteArrayOutputStream, value: Int) {
+        val bytes = mutableListOf(value and 0x7F)
+        var v = value ushr 7
+        while (v > 0) { bytes.add(0, (v and 0x7F) or 0x80); v = v ushr 7 }
+        bytes.forEach { out.write(it) }
+    }
+
+    private fun valueLength(out: ByteArrayOutputStream, n: Int) { if (n <= 30) out.write(n) else { out.write(31); uintvar(out, n) } }
+
+    private fun longInteger(out: ByteArrayOutputStream, v: Long) {
+        var n = v; val bytes = ArrayDeque<Int>()
+        do { bytes.addFirst((n and 0xFF).toInt()); n = n ushr 8 } while (n > 0)
+        out.write(bytes.size); bytes.forEach { out.write(it) }
+    }
+
     // ------------------------------------------------------------------ headers
     private class Headers {
         var type = 0; var transactionId = ""; var contentLocation = ""; var from = ""; var subject = ""; var messageId = ""

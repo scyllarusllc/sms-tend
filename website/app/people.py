@@ -142,6 +142,8 @@ def list_people(db: sqlite3.Connection, q: str = '', unread_only: bool = False, 
         if topic and topic in topic_rules.topics_for(r['body']):
             p['topic_hits'] += 1
     saved = saved_names(db)
+    from .organize import folders_by_key, pins   # here: organize imports this module
+    pinned, filed = pins(db), folders_by_key(db)
     out = []
     for p in people.values():
         if p['key'] in saved:
@@ -156,6 +158,8 @@ def list_people(db: sqlite3.Connection, q: str = '', unread_only: bool = False, 
         p['topics'] = topic_rules.main_topics(bodies)
         p['last']['topics'] = topic_rules.topics_for(p['last']['body'])
         p['kind'] = sender_kind(p['key'], p['name'])
+        p['pinned'] = p['key'] in pinned
+        p['folders'] = filed.get(p['key'], [])
         if topic:
             p['matches'] = p.pop('topic_hits') if not q else p['matches']
         p.pop('topic_hits', None)

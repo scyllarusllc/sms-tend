@@ -23,6 +23,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Dual SIM: to list the phone's SIMs (names and numbers) so you can choose which one sends. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
 
     <!-- Release builds use https only; src/debug/AndroidManifest.xml allows plain http for development. -->
     <application
@@ -125,6 +128,21 @@
         <receiver
             android:name=".MmsDownloadedReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".MmsSentReceiver"
+            android:exported="false" />
+
+        <!-- Home-screen widget: the newest conversations. -->
+        <receiver
+            android:name=".ConversationsWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
 
         <!-- Where Android's MMS service writes downloaded picture messages; it gets a one-off write grant. -->
         <provider

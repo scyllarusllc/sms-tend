@@ -74,3 +74,28 @@ class MmsPduTest {
         assertEquals(jpeg.toList(), m.parts[1].data.toList())
     }
 }
+
+class MmsSendReqTest {
+    @org.junit.Test fun sendReqRoundTrip() {
+        val jpeg = ByteArray(5000) { (it % 251).toByte() }
+        val pdu = MmsPdu.encodeSendReq(listOf("+1 (555) 014-2000"), listOf(
+            MmsPdu.Part("image/jpeg", "photo.jpg", 106, jpeg),
+            MmsPdu.Part("text/plain", "text.txt", 106, "Hello 你好".toByteArray())))
+        org.junit.Assert.assertEquals(0x8C, pdu[0].toInt() and 0xFF)
+        org.junit.Assert.assertEquals(MmsPdu.TYPE_SEND_REQ, pdu[1].toInt() and 0xFF)
+        // Header field codes (OMA-MMS-ENC table 12): Message-Class 0x8A=personal, Delivery-Report 0x86=no, Read-Report 0x90=no;
+        // no Response-Status (0x92), which only a server sends.
+        val bytes = pdu.map { it.toInt() and 0xFF }
+        fun has(vararg seq: Int) = bytes.windowed(seq.size).any { it == seq.toList() }
+        org.junit.Assert.assertTrue(has(0x8A, 0x80)); org.junit.Assert.assertTrue(has(0x86, 0x81)); org.junit.Assert.assertTrue(has(0x90, 0x81))
+        org.junit.Assert.assertFalse(has(0x92, 0x81))
+        // Read it back with the receiving parser (same layout as a retrieve-conf apart from the type).
+        val asReceived = pdu.copyOf().also { it[1] = MmsPdu.TYPE_RETRIEVE_CONF.toByte() }
+        val m = MmsPdu.parseRetrieveConf(asReceived)!!
+        org.junit.Assert.assertEquals(listOf("+15550142000"), m.to)
+        org.junit.Assert.assertEquals(listOf("application/smil", "image/jpeg", "text/plain"), m.parts.map { it.contentType })
+        org.junit.Assert.assertArrayEquals(jpeg, m.parts[1].data)
+        org.junit.Assert.assertEquals("Hello 你好", m.text)
+        org.junit.Assert.assertTrue(String(m.parts[0].data).contains("<img src=\"photo.jpg\""))
+    }
+}

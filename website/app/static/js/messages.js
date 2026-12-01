@@ -16,6 +16,11 @@ const unreadKey = 'smstend-people-unread';
 let onlyUnread = false;
 try { onlyUnread = localStorage.getItem(unreadKey) === 'true'; } catch (_) { /* storage may be off */ }
 let people = [];               // the last list shown
+// Your folders (Family, Work…) and the one shown, remembered in this browser. Pins and folders are per number;
+// a sender (People view) is pinned or filed through all its numbers. The phone shows the same.
+const folderKey = 'smstend-folder';
+let folderList = [], folderFilter = null;
+try { folderFilter = Number(localStorage.getItem(folderKey)) || null; } catch (_) { /* storage may be off */ }
 const lingering = new Set();   // read people kept on screen until their row has faded out
 
 // ---------------------------------------------------------------- time labels
@@ -57,7 +62,9 @@ function personRow(p) {
   const top = el('span', undefined, 'person-top');
   const badge = el('span', p.unread ? p.unread + '/' + p.count : String(p.count), p.unread ? 'badge unread-badge' : 'badge');
   badge.title = p.unread ? p.unread + ' unread of ' + p.count + ' messages' : p.count + ' messages';
-  top.append(el('span', p.name || p.address, 'person-name'), badge);
+  top.append(el('span', p.name || p.address, 'person-name'));
+  if (p.pinned) { const pin = icon('pin'); pin.classList.add('person-pin'); pin.title = 'Pinned'; top.append(pin); }
+  top.append(badge);
   const topics = topicIcons(p.topics);   // plain icons: the row itself is a button (search a topic with the chips above)
   if (topics) top.append(topics);
   top.append(timeEl(p.last.timestamp));
@@ -86,12 +93,15 @@ function groupSenders(conversations) {
     let g = byId.get(id);
     if (!g) {
       g = {key: 'g:' + id, name: (c.person && c.person.name) || c.name, address: c.address, kind: c.kind, numbers: [],
-           count: 0, received: 0, sent: 0, unread: 0, matches: 0, first: c.first, last: c.last, topics: []};
+           count: 0, received: 0, sent: 0, unread: 0, matches: 0, first: c.first, last: c.last, topics: [],
+           pinned: false, folders: []};
       byId.set(id, g);
     }
     g.numbers.push(c);
     g.count += c.count; g.received += c.received; g.sent += c.sent; g.unread += c.unread; g.matches += c.matches || 0;
     g.first = Math.min(g.first, c.first);
+    g.pinned = g.pinned || c.pinned;
+    for (const f of c.folders || []) if (!g.folders.includes(f)) g.folders.push(f);
     for (const t of c.topics || []) if (!g.topics.includes(t) && g.topics.length < 3) g.topics.push(t);
   }
   return [...byId.values()];
@@ -103,18 +113,22 @@ const visible = p => !onlyUnread || p.unread > 0 || p.key === personKey || linge
 async function loadPeople() {
   const q = search.value.trim();
   const data = await request('/api/people?blocked=' + showBlocked + (q ? '&q=' + encodeURIComponent(q) : ''));
+  folderList = (await request('/api/folders')).folders;
+  if (folderFilter && !folderList.some(f => f.id === folderFilter)) folderFilter = null;
   people = grouped() ? groupSenders(data.people) : data.people;
   renderPeople(q, data.unread);
-  if (personKey) await loadConversation();
+  if (personKey) { await loadConversation(); updateOrganize(); }
 }
 
 function renderPeople(q = search.value.trim(), unread = people.reduce((n, p) => n + p.unread, 0)) {
   renderTopicChips();
-  const shown = people.filter(visible);
+  renderFolderChips();
+  const shown = people.filter(p => visible(p) && (!folderFilter || (p.folders || []).includes(folderFilter)));
+  shown.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));   // pinned first; otherwise newest first, as sent
   const sections = [];
   let current;
-  for (const p of shown) {   // Today / Yesterday / Earlier, by the last message.
-    const label = dayLabel(p.last.timestamp);
+  for (const p of shown) {   // Pinned, then Today / Yesterday / Earlier by the last message.
+    const label = p.pinned ? 'Pinned' : dayLabel(p.last.timestamp);
     if (!current || current.label !== label) {
       current = {label, list: el('div', undefined, 'person-list')};
       sections.push(current);
@@ -181,9 +195,107 @@ async function openPerson(key) {
   leavePerson(previous);
   history.replaceState(null, '', '#p=' + encodeURIComponent(key));
   document.querySelectorAll('.person-row').forEach(r => r.setAttribute('aria-current', r.dataset.key === key ? 'true' : 'false'));
-  try { await loadConversation(); document.getElementById('conversation').scrollIntoView({block: 'nearest'}); }
+  try { await loadConversation(); updateOrganize(); document.getElementById('conversation').scrollIntoView({block: 'nearest'}); }
   catch (error) { notify(error.message, true); }
 }
+
+// ---------------------------------------------------------------- pins and folders
+const keysOf = key => {
+  const p = people.find(x => x.key === key);
+  return isSender(key) ? (p ? p.numbers.map(n => n.key) : []) : [key];
+};
+
+function updateOrganize() {
+  const p = people.find(x => x.key === personKey);
+  const pin = document.getElementById('person-pin');
+  pin.setAttribute('aria-pressed', String(Boolean(p && p.pinned)));
+  pin.title = p && p.pinned ? 'Unpin' : 'Pin to the top';
+  const inFolders = p ? (p.folders || []).length : 0;
+  document.getElementById('person-folders').title = inFolders ? 'Folders (' + inFolders + ')' : 'Add to a folder';
+}
+
+document.getElementById('person-pin').addEventListener('click', async () => {
+  const p = people.find(x => x.key === personKey);
+  if (!p) return;
+  try {
+    await request('/api/pins', 'POST', {keys: keysOf(personKey), pinned: !p.pinned});
+    await load();
+  } catch (error) { notify(error.message, true); }
+});
+
+function renderFolderChips() {
+  const box = document.getElementById('folder-chips');
+  if (!folderList.length) { box.replaceChildren(); return; }
+  const chip = (label, id, count) => {
+    const b = el('button', undefined, 'folder-chip');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(folderFilter === id));
+    b.append(icon(id ? 'folder' : 'inbox'), label);
+    if (count !== undefined) b.append(el('span', String(count), 'topic-count'));
+    b.addEventListener('click', () => {
+      folderFilter = folderFilter === id ? null : id;
+      try { localStorage.setItem(folderKey, String(folderFilter || '')); } catch (_) { /* keep working */ }
+      renderPeople();
+    });
+    return b;
+  };
+  box.replaceChildren(chip('All', null), ...folderList.map(f =>
+    chip(f.name, f.id, people.filter(p => (p.folders || []).includes(f.id)).length)));
+}
+
+const folderDialog = document.getElementById('folder-dialog');
+function renderFolderOptions() {
+  const p = people.find(x => x.key === personKey);
+  const box = document.getElementById('folder-options');
+  if (!folderList.length) { box.replaceChildren(el('p', 'No folders yet. Add one below.', 'section-hint')); return; }
+  box.replaceChildren(...folderList.map(f => {
+    const label = el('label');
+    const check = el('input');
+    check.type = 'checkbox';
+    check.checked = Boolean(p && (p.folders || []).includes(f.id));
+    check.addEventListener('change', async () => {
+      try {
+        folderList = (await request('/api/folders/' + f.id + '/members', 'PUT', {keys: keysOf(personKey), member: check.checked})).folders;
+        if (p) p.folders = check.checked ? [...new Set([...(p.folders || []), f.id])] : (p.folders || []).filter(id => id !== f.id);
+        renderPeople(); updateOrganize();
+      } catch (error) { check.checked = !check.checked; notify(error.message, true); }
+    });
+    const remove = el('button', undefined, 'folder-delete');
+    remove.type = 'button';
+    remove.title = 'Delete the folder ' + f.name + ' (its conversations stay)';
+    remove.append(icon('trash'));
+    remove.addEventListener('click', async () => {
+      if (!confirm('Delete the folder "' + f.name + '"? Its conversations are not deleted.')) return;
+      try {
+        folderList = (await request('/api/folders/' + f.id, 'DELETE')).folders;
+        people.forEach(x => { x.folders = (x.folders || []).filter(id => id !== f.id); });
+        if (folderFilter === f.id) folderFilter = null;
+        renderFolderOptions(); renderPeople(); updateOrganize();
+      } catch (error) { notify(error.message, true); }
+    });
+    label.append(check, f.name, remove);
+    return label;
+  }));
+}
+
+document.getElementById('person-folders').addEventListener('click', () => {
+  const p = people.find(x => x.key === personKey);
+  document.getElementById('folder-for').textContent = p ? (p.name || p.address) : '';
+  renderFolderOptions();
+  folderDialog.showModal();
+});
+async function addFolder() {
+  const input = document.getElementById('folder-new');
+  const name = input.value.trim();
+  if (!name) return;
+  try {
+    folderList = (await request('/api/folders', 'POST', {name})).folders;
+    input.value = '';
+    renderFolderOptions(); renderFolderChips();
+  } catch (error) { notify(error.message, true); }
+}
+document.getElementById('folder-add').addEventListener('click', addFolder);
+document.getElementById('folder-new').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addFolder(); } });
 
 function closePerson() {
   const previous = personKey;

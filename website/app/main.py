@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import api, config, notes, pages
+from . import api, config, notes, organize, pages
 from .db import connect
 
 HERE = Path(__file__).parent
@@ -59,6 +59,7 @@ app.mount('/static', Assets(directory=HERE / 'static'), name='static')
 app.include_router(pages.router)
 app.include_router(api.router)
 app.include_router(notes.router)
+app.include_router(organize.router)
 
 
 @app.middleware('http')

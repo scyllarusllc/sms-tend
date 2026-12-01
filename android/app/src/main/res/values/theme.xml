@@ -17,4 +17,16 @@
     <color name="mint">#34D399</color>
     <color name="text">#E7ECF5</color>
     <color name="muted">#A4B0C7</color>
+    <!-- One conversation in the home-screen widget: name, then a line of the newest message. -->
+    <style name="WidgetRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">#FF16203A</item>
+        <item name="android:padding">10dp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">#FFE5E7EB</item>
+        <item name="android:textSize">13sp</item>
+    </style>
 </resources>

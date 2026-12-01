@@ -58,6 +58,8 @@ class SyncService : Service() {
             if (ticks++ % 3 == 0) {
                 try { ReadSync.applyWebReads(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Website reads failed: ${e.message}") }
                 try { MeNotes.pull(this@SyncService) } catch (e: Exception) { Log.w(TAG, "My notes failed: ${e.message}") }
+                try { Organize.pull(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Pins and folders failed: ${e.message}") }
+                try { Organize.cleanOldCodes(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Code clean-up failed: ${e.message}") }
                 try { PhoneContacts.sync(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Contacts failed: ${e.message}") }
             }
             handler.postDelayed(this, POLL_MILLIS)

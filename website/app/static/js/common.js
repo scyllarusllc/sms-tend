@@ -38,6 +38,7 @@ const ICONS = {
   read: 'fa-solid fa-check-double', phone: 'fa-solid fa-phone', mobile: 'fa-solid fa-mobile-screen-button',
   user: 'fa-solid fa-user', building: 'fa-solid fa-building', search: 'fa-solid fa-magnifying-glass',
   comments: 'fa-regular fa-comments', 'user-plus': 'fa-solid fa-user-plus', 'user-pen': 'fa-solid fa-user-pen', hourglass: 'fa-solid fa-hourglass-half', 'circle-check': 'fa-solid fa-circle-check',
+  pin: 'fa-solid fa-thumbtack', folder: 'fa-regular fa-folder',
 };
 function icon(name) {
   const node = document.createElement('i');

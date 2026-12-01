@@ -20,18 +20,19 @@ object SmsSender {
     const val ACTION_SENT = "com.example.smstend.SMS_SENT"
     const val EXTRA_TOKEN = "token"
 
-    private class Pending(var left: Int, var error: String?, val address: String, val body: String, val replyId: Long?)
+    private class Pending(var left: Int, var error: String?, val address: String, val body: String, val replyId: Long?, val subId: Int)
 
     private val pending = mutableMapOf<Int, Pending>()
     private val next = AtomicInteger((System.currentTimeMillis() % 100_000).toInt() * 100)
 
-    /** `replyId` is the website's outbox id, or null for an SMS typed on the phone. Returns an error or null. */
-    fun send(context: Context, address: String, body: String, replyId: Long? = null): String? {
+    /** `replyId` is the website's outbox id, or null for an SMS typed on the phone. `subId` is the SIM (see [Sims]).
+     *  Returns an error or null. */
+    fun send(context: Context, address: String, body: String, replyId: Long? = null, subId: Int = Sims.forAddress(context, address)): String? {
         val token = next.addAndGet(100)
         return try {
-            val sms = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
+            val sms = Sims.manager(context, subId)
             val parts = sms.divideMessage(body)
-            synchronized(pending) { pending[token] = Pending(parts.size, null, address, body, replyId) }
+            synchronized(pending) { pending[token] = Pending(parts.size, null, address, body, replyId, subId) }
             val intents = ArrayList(parts.indices.map { index ->
                 val sent = Intent(ACTION_SENT).setClass(context, SmsSentReceiver::class.java).putExtra(EXTRA_TOKEN, token)
                 PendingIntent.getBroadcast(context, token + index, sent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -41,7 +42,7 @@ object SmsSender {
         } catch (e: Exception) {
             synchronized(pending) { pending.remove(token) }
             val error = e.message ?: e.javaClass.simpleName
-            finish(context, Pending(0, error, address, body, replyId))
+            finish(context, Pending(0, error, address, body, replyId, subId))
             error
         }
     }
@@ -58,7 +59,8 @@ object SmsSender {
     }
 
     private fun finish(context: Context, p: Pending) {
-        SmsStore.insertSent(context, p.address, p.body, System.currentTimeMillis(), failed = p.error != null)
+        SmsStore.insertSent(context, p.address, p.body, System.currentTimeMillis(), failed = p.error != null, subId = p.subId)
+        ConversationsWidget.refresh(context)
         if (p.replyId != null) {
             try {
                 SyncClient(SyncSettings(context)).reportReply(p.replyId, p.error)

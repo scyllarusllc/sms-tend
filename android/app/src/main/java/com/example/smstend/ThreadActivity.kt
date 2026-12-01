@@ -28,6 +28,10 @@ class ThreadActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var threadId = 0L
     private var address = ""
+    private var unlocked = false
+    private var photo: android.net.Uri? = null          // a picture to send with the next message (an MMS)
+    private lateinit var attachment: TextView
+    private lateinit var simChoice: TextView                // "Send with: SIM 1 ▾", only on a dual-SIM phone   // a private conversation opens only after the phone's screen lock
     private var items = emptyList<SmsMessageData>()
     private lateinit var list: ListView
     private lateinit var title: TextView
@@ -152,9 +156,21 @@ class ThreadActivity : Activity() {
             setSingleLine(false); maxLines = 5
         }
         send = button("Send", true) { sendNow() }
+        val attach = button("＋", false) { pickPhoto() }.apply { contentDescription = "Add a picture" }
+        attachment = text("", 13f, true, MINT).apply {
+            visibility = View.GONE
+            setPadding(dp(20), dp(8), dp(20), 0)
+            setOnClickListener { setPhoto(null) }
+        }
+        simChoice = text("", 13f, true, MUTED).apply {
+            visibility = View.GONE
+            setPadding(dp(20), dp(8), dp(20), 0)
+            setOnClickListener { chooseSim() }
+        }
         val composer = row().apply {
             gravity = Gravity.BOTTOM
             setPadding(dp(16), dp(8), dp(16), dp(12))
+            addView(attach, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(8) })
             addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(send, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(52)).apply { marginStart = dp(10) })
         }
@@ -163,6 +179,8 @@ class ThreadActivity : Activity() {
             addView(top)
             addView(View(this@ThreadActivity).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
             addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(attachment)
+            addView(simChoice)
             addView(composer)
         }
         fitSystemBars(root)
@@ -173,6 +191,13 @@ class ThreadActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // Another conversation in the same screen: nothing of the previous one may carry over (draft, picture,
+        // messages, unlock), or a message could go to the wrong person.
+        input.setText("")
+        setPhoto(null)
+        items = emptyList(); adapter.notifyDataSetChanged()
+        unlocked = false
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         handle(intent)
     }
 
@@ -187,7 +212,68 @@ class ThreadActivity : Activity() {
         }
         if (threadId == 0L && address.isNotEmpty()) threadId = try { SmsStore.threadIdFor(this, address) } catch (e: Exception) { 0 }
         showName()
+        showSim()
+        if (Organize.isPrivate(this, address)) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)   // not in screenshots or Recents
+            askUnlock()
+        } else unlocked = true
         load()
+    }
+
+    /** The phone's own screen lock (PIN, pattern, fingerprint). With no screen lock set there is nothing to ask. */
+    private fun askUnlock() {
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        @Suppress("DEPRECATION")
+        val ask = if (keyguard?.isDeviceSecure == true)
+            keyguard.createConfirmDeviceCredentialIntent("Private conversation", "Unlock to read it") else null
+        if (ask == null) { unlocked = true; return }
+        @Suppress("DEPRECATION")
+        startActivityForResult(ask, UNLOCK)
+    }
+
+    /** The system photo picker (no storage permission needed); older phones get the document picker. */
+    private fun pickPhoto() {
+        val pick = if (android.os.Build.VERSION.SDK_INT >= 33) Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                   else Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        @Suppress("DEPRECATION")
+        try { startActivityForResult(pick, PICK_PHOTO) } catch (e: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "No photo picker found.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun setPhoto(uri: android.net.Uri?) {
+        photo = uri
+        attachment.text = "\uD83D\uDCF7 Picture attached · tap to remove"
+        attachment.visibility = if (uri == null) View.GONE else View.VISIBLE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_PHOTO) { if (resultCode == RESULT_OK) data?.data?.let { setPhoto(it) }; return }
+        if (requestCode != UNLOCK) return
+        if (resultCode == RESULT_OK) { unlocked = true; load() } else finish()
+    }
+
+    /** On a dual-SIM phone: which SIM this conversation sends with (tap to change; remembered). */
+    private fun showSim() {
+        val sims = Sims.active(this)
+        if (sims.size <= 1 || address.isEmpty() || address == MeNotes.SENDER) { simChoice.visibility = View.GONE; return }
+        val current = Sims.forAddress(this, address)
+        simChoice.text = "Send with: " + (sims.firstOrNull { it.id == current }?.title ?: "default SIM") + "  ▾"
+        simChoice.visibility = View.VISIBLE
+    }
+
+    private fun chooseSim() {
+        val sims = Sims.active(this)
+        val current = Sims.forAddress(this, address)
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Send with")
+            .setSingleChoiceItems(sims.map { it.title }.toTypedArray(), sims.indexOfFirst { it.id == current }) { d, i ->
+                Sims.choose(this, address, sims[i].id); showSim(); d.dismiss()
+            }
+            .show()
     }
 
     private fun showName() {
@@ -224,7 +310,7 @@ class ThreadActivity : Activity() {
 
     private fun load() {
         val thread = threadId
-        if (thread == 0L) return
+        if (thread == 0L || !unlocked) return
         Thread {
             // Reading it here reads it: on the phone (when default) and, through live sync, on the website.
             if (SmsStore.markThreadRead(this, thread) > 0) Notifier.cancel(this, thread)
@@ -235,22 +321,28 @@ class ThreadActivity : Activity() {
 
     private fun sendNow() {
         val body = input.text.toString()
-        if (body.isBlank() || address.isEmpty()) return
+        val picture = photo
+        if ((body.isBlank() && picture == null) || address.isEmpty()) return
         send.isEnabled = false
         send.alpha = 0.5f
         Thread {
             // "Me" is My notes, not a phone number: post a note (website + this conversation) instead of an SMS.
-            val error = if (address == MeNotes.SENDER) runCatching { MeNotes.send(applicationContext, body, null) }.exceptionOrNull()?.let { it.message ?: "Could not send it" }
-                        else SmsSender.send(applicationContext, address, body)
+            val error = when {
+                address == MeNotes.SENDER -> runCatching { MeNotes.send(applicationContext, body, picture) }.exceptionOrNull()?.let { it.message ?: "Could not send it" }
+                picture != null -> MmsStore.send(applicationContext, address, body, picture)   // a picture message
+                else -> SmsSender.send(applicationContext, address, body)
+            }
             main.post {
                 send.isEnabled = true
                 send.alpha = 1f
-                if (error == null) input.setText("") else Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                if (error == null) { input.setText(""); setPhoto(null); load() } else Toast.makeText(this, error, Toast.LENGTH_LONG).show()
             }
         }.start()
     }
 
     companion object {
+        private const val UNLOCK = 41
+        private const val PICK_PHOTO = 42
         private const val EXTRA_THREAD = "threadId"
         private const val EXTRA_ADDRESS = "address"
 

@@ -47,6 +47,11 @@ class MainActivity : Activity() {
     private val viewMode get() = getPreferences(MODE_PRIVATE).getString("view", "senders") ?: "senders"
     private var recent = emptyList<SmsMessageData>()   // Messages view: every SMS, newest first
     private var modes: LinearLayout? = null
+    private var folderBar: LinearLayout? = null
+    private var showBlocked = false                       // the Blocked chip: only what your website's rules block
+    private var folderFilter: Long
+        get() = getPreferences(MODE_PRIVATE).getLong("folder", 0)
+        set(value) { getPreferences(MODE_PRIVATE).edit().putLong("folder", value).apply() }
     private var shown = PAGE
     private var conversations = emptyList<SmsStore.Conversation>()
     private var list: LinearLayout? = null
@@ -73,6 +78,7 @@ class MainActivity : Activity() {
         setContentView(root)
         showPage()
         if (state == null) handleConnectLink(intent)
+        if (state == null && intent.getBooleanExtra(EXTRA_NEW_MESSAGE, false)) main.post { pickContact() }
         // Google Play: SMS permissions only once SMS Tend is the default SMS app (the role brings them with it).
         if (SmsStore.isDefault(this)) askMissing()
         ReadSyncJob.schedule(this)
@@ -83,6 +89,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         handleConnectLink(intent)
         if (intent.hasExtra(EXTRA_TAB)) { selected = intent.getIntExtra(EXTRA_TAB, 0); showPage() }
+        if (intent.getBooleanExtra(EXTRA_NEW_MESSAGE, false)) { if (selected != 0) { selected = 0; showPage() }; pickContact() }
     }
 
     /** smstend://connect?url=...&token=... : the QR code on the website's Settings page. Asks before saving anything. */
@@ -153,6 +160,11 @@ class MainActivity : Activity() {
         Pro.listener = { main.post { showPage(); autoSync() } }   // a purchase finishing while this screen is open
         Pro.refresh(this) { active -> main.post { if (active != wasPro) showPage(); autoSync() } }
         autoSync()
+        Thread {   // pins, folders and block rules from your website; old codes, if you asked for that
+            runCatching { Organize.pull(this) }
+            runCatching { Organize.cleanOldCodes(this) }
+            main.post { if (selected == 0 && list != null) renderConversations() }
+        }.start()
     }
 
     /** Signed in but everything not uploaded yet (a new sign-in, or Pro just started on smstend.com): do it now,
@@ -228,6 +240,9 @@ class MainActivity : Activity() {
             content.add(it, 16)
         }
         filters = row().also { it.gravity = Gravity.CENTER_VERTICAL; content.add(it, 12) }
+        folderBar = row().also { bar ->   // folders and Blocked; scrolls sideways when there are many
+            content.add(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(bar) }, 10)
+        }
         list = column().also { content.add(it, 6) }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -258,6 +273,7 @@ class MainActivity : Activity() {
                     val named = SmsStore.conversations(this, names = true)
                     main.post { conversations = named; renderConversations() }
                 }
+                ConversationsWidget.update(this)   // the home-screen widget shows the same
             } catch (e: Exception) {
                 android.util.Log.w("SmsTend", "Could not read conversations", e)
             }
@@ -325,10 +341,19 @@ class MainActivity : Activity() {
         val q = query.trim().lowercase()
         // With Unread on: conversations with unread, plus ones you just read, which fade out (see fadeOut).
         if (onlyUnread && lastOpened != 0L) { lingering += lastOpened; lastOpened = 0 }
-        val pool = if (!onlyUnread) conversations else conversations.filter { it.unread > 0 || it.threadId in lingering }
+        renderFolders()
+        // Blocked (rules from your website) stay out unless the Blocked chip is on; a folder keeps its own; pinned first.
+        val pins = Organize.pins(this)
+        val folder = Organize.folders(this).firstOrNull { it.id == folderFilter }
+        val organized = conversations
+            .filter { Organize.isBlocked(this, it.address, it.last.body, it.last.type == "sent") == showBlocked }
+            .filter { folder == null || Organize.key(it.address) in folder.keys }
+            .sortedByDescending { Organize.key(it.address) in pins }
+        val pool = if (!onlyUnread) organized else organized.filter { it.unread > 0 || it.threadId in lingering }
         val matches = if (q.isEmpty()) pool else pool.filter {
             it.name.lowercase().contains(q) || it.address.lowercase().contains(q) ||
-                it.address.filter(Char::isDigit).contains(q.filter(Char::isDigit).ifEmpty { "\u0000" }) || it.last.body.lowercase().contains(q)
+                it.address.filter(Char::isDigit).contains(q.filter(Char::isDigit).ifEmpty { "\u0000" }) ||
+                (!Organize.isPrivate(this, it.address) && it.last.body.lowercase().contains(q))   // private text is not searched
         }
         val number = query.trim()
         if (number.count(Char::isDigit) >= 3 && number.all { it.isDigit() || it in "+ ()-." }) {
@@ -354,6 +379,8 @@ class MainActivity : Activity() {
         }
         if (matches.isEmpty()) box.add(text(when {
             q.isNotEmpty() -> "No matching conversations. Type a number to start a new message."
+            showBlocked -> "Nothing blocked."
+            folder != null -> "Nothing in ${folder.name} yet. Long-press a conversation to add it."
             onlyUnread -> "Nothing unread."
             else -> "No messages yet."
         }, 14f, false, MUTED), 16)
@@ -411,11 +438,13 @@ class MainActivity : Activity() {
             top.addView(text(name, 16f, unread > 0, TEXT).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             if (unread > 0) top.addView(pill(unread.toString(), true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+            pinMark(top, g)
             top.addView(text(ago(first.last.timestamp), 12f, false, MUTED), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
             addView(top)
             add(text(if (g.size == 1) first.address else "${g.size} numbers", 12f, false, MUTED), 2)
-            add(text((if (first.last.type == "sent") "You: " else "") + first.last.webBody.replace(Regex("\\s+"), " "), 13f, false, if (unread > 0) TEXT else MUTED)
+            add(text(preview(first), 13f, false, if (unread > 0) TEXT else MUTED)
                 .apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
+            setOnLongClickListener { it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); organizeMenu(name, g); true }
             contentDescription = "$name, ${g.size} numbers" + if (unread > 0) ", $unread unread" else ""
             setOnClickListener {   // one sender, several numbers: choose which conversation to open
                 if (g.size == 1) { lastOpened = first.threadId; startActivity(ThreadActivity.intent(this@MainActivity, first.threadId, first.address)); return@setOnClickListener }
@@ -432,7 +461,8 @@ class MainActivity : Activity() {
 
     /** Messages: every SMS, newest first; tap one to open its conversation. */
     private fun renderMessages(box: LinearLayout, q: String) {
-        val pool = if (onlyUnread) recent.filter { !it.read } else recent
+        val visible = recent.filter { !Organize.isPrivate(this, it.address) && Organize.isBlocked(this, it.address, it.body, it.type == "sent") == showBlocked }
+        val pool = if (onlyUnread) visible.filter { !it.read } else visible
         val matches = if (q.isEmpty()) pool else pool.filter { it.body.lowercase().contains(q) || it.address.lowercase().contains(q) || it.name.lowercase().contains(q) }
         matches.take(shown).forEach { m ->
             box.add(column().apply {
@@ -488,30 +518,136 @@ class MainActivity : Activity() {
             top.addView(text(c.name.ifEmpty { c.address }, 16f, unread, TEXT).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             if (unread) top.addView(pill(c.unread.toString(), true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+            pinMark(top, listOf(c))
             top.addView(text(ago(c.last.timestamp), 12f, false, MUTED), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
             addView(top)
             if (c.name.isNotEmpty() && c.name.filter(Char::isDigit) != c.address.filter(Char::isDigit)) add(text(c.address, 12f, false, MUTED), 2)
-            add(text((if (c.last.type == "sent") "You: " else "") + c.last.webBody.replace(Regex("\\s+"), " "), 13f, false, if (unread) TEXT else MUTED)
+            add(text(preview(c), 13f, false, if (unread) TEXT else MUTED)
                 .apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
             contentDescription = (c.name.ifEmpty { c.address }) + if (unread) ", ${c.unread} unread" else ""
             setOnClickListener {
                 lastOpened = c.threadId
                 startActivity(ThreadActivity.intent(this@MainActivity, c.threadId, c.address))
             }
-            setOnLongClickListener {   // read / unread without opening it
-                if (!SmsStore.isDefault(this@MainActivity)) { notDefault(); return@setOnLongClickListener true }
+            setOnLongClickListener {   // read / unread, pin, folders, private: without opening it
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                val label = if (unread) "Mark as read" else "Mark as unread"
-                android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle(c.name.ifEmpty { c.address })
-                    .setItems(arrayOf(label)) { _, _ ->
-                        if (unread && onlyUnread) lingering += c.threadId
-                        Thread { if (unread) SmsStore.markThreadRead(this@MainActivity, c.threadId) else SmsStore.markThreadUnread(this@MainActivity, c.threadId) }.start()
-                    }
-                    .show()
+                organizeMenu(c.name.ifEmpty { c.address }, listOf(c))
                 true
             }
         }
+    }
+
+    /** The last message, or nothing for a private conversation. */
+    private fun preview(c: SmsStore.Conversation) =
+        if (Organize.isPrivate(this, c.address)) "\uD83D\uDD12 Private conversation"
+        else (if (c.last.type == "sent") "You: " else "") + c.last.webBody.replace(Regex("\\s+"), " ")
+
+    private fun pinMark(top: LinearLayout, g: List<SmsStore.Conversation>) {
+        val pins = Organize.pins(this)
+        if (g.none { Organize.key(it.address) in pins }) return
+        top.addView(text("\uD83D\uDCCC", 12f, false, MUTED).apply { contentDescription = "Pinned" },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+    }
+
+    /** Runs a change to pins or folders off the main thread (it may go through your website), then redraws. */
+    private fun organize(change: () -> Unit) {
+        Thread {
+            val error = runCatching(change).exceptionOrNull()
+            main.post {
+                if (error != null) android.widget.Toast.makeText(this, "Could not save: ${error.message?.take(120)}", android.widget.Toast.LENGTH_LONG).show()
+                renderConversations()
+            }
+        }.start()
+    }
+
+    /** Long-press on a conversation or sender: read state, pin, folders, private. */
+    private fun organizeMenu(title: String, g: List<SmsStore.Conversation>) {
+        val addresses = g.map { it.address }
+        val unread = g.sumOf { it.unread } > 0
+        val pinned = g.any { Organize.key(it.address) in Organize.pins(this) }
+        val private = g.any { Organize.isPrivate(this, it.address) }
+        val items = listOf<Pair<String, () -> Unit>>(
+            (if (unread) "Mark as read" else "Mark as unread") to {
+                if (!SmsStore.isDefault(this)) notDefault() else {
+                    if (unread && onlyUnread) g.forEach { lingering += it.threadId }
+                    Thread { g.forEach { c -> if (unread) SmsStore.markThreadRead(this, c.threadId) else SmsStore.markThreadUnread(this, c.threadId) } }.start()
+                }
+            },
+            (if (pinned) "Unpin" else "Pin to top") to { organize { Organize.setPinned(this, addresses, !pinned) } },
+            "Folders…" to { folderDialog(title, addresses) },
+            (if (private) "Remove from private" else "Make private") to {
+                Organize.setPrivate(this, addresses, !private)
+                if (!private) android.widget.Toast.makeText(this, "Private: no preview here or in notifications, and your screen lock to open it.", android.widget.Toast.LENGTH_LONG).show()
+                renderConversations()
+            },
+        )
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(title)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+
+    /** Tick the folders this conversation belongs to; "New folder" adds one. Same folders as your website. */
+    private fun folderDialog(title: String, addresses: List<String>) {
+        val keys = addresses.map(Organize::key)
+        val folders = Organize.folders(this)
+        val checked = folders.map { f -> keys.any { it in f.keys } }.toBooleanArray()
+        val builder = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Folders · $title")
+        if (folders.isEmpty()) builder.setMessage("No folders yet. Make one: Family, Work, Bills…")
+        else builder.setMultiChoiceItems(folders.map { it.name }.toTypedArray(), checked) { _, i, on ->
+            organize { Organize.setInFolder(this, folders[i].id, addresses, on) }
+        }
+        builder.setNeutralButton("New folder") { _, _ ->
+            val field = input("Folder name", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("New folder")
+                .setView(android.widget.FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) })
+                .setPositiveButton("Add") { _, _ ->
+                    val name = field.text.toString()
+                    organize {
+                        Organize.addFolder(this, name)
+                        Organize.folders(this).firstOrNull { it.name.equals(name.trim(), true) }?.let { Organize.setInFolder(this, it.id, addresses, true) }
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        builder.setPositiveButton("Done", null).show()
+    }
+
+    /** Folder chips and Blocked, when you have any: tap to show only that, tap again for everything. Long-press a folder to delete it. */
+    private fun renderFolders() {
+        val bar = folderBar ?: return
+        bar.removeAllViews()
+        val folders = Organize.folders(this)
+        if (folderFilter != 0L && folders.none { it.id == folderFilter }) folderFilter = 0
+        val blocks = Organize.hasBlocks(this)
+        (bar.parent as? View)?.visibility = if (folders.isEmpty() && !blocks) View.GONE else View.VISIBLE
+        if (folders.isEmpty() && !blocks) return
+        fun chip(label: String, on: Boolean, click: () -> Unit, long: (() -> Unit)? = null) = text(label, 13f, true, if (on) MINT else MUTED).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(36)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            background = RippleDrawable(ColorStateList.valueOf(0x3034D399), shape(if (on) 0x2234D399 else FIELD, 99, !on), null)
+            setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); click() }
+            if (long != null) setOnLongClickListener { long(); true }
+        }
+        val gap = { i: Int -> LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = dp(8) } }
+        var i = 0
+        if (folders.isNotEmpty()) {
+            folders.forEach { f ->
+                bar.addView(chip("\uD83D\uDCC1 " + f.name, folderFilter == f.id && !showBlocked, {
+                    folderFilter = if (folderFilter == f.id) 0 else f.id; showBlocked = false; shown = PAGE; renderConversations()
+                }, {
+                    android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                        .setTitle("Delete the folder ${f.name}?")
+                        .setMessage("Its conversations stay; only the folder goes, here and on your website.")
+                        .setPositiveButton("Delete") { _, _ -> organize { Organize.deleteFolder(this, f.id) } }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }), gap(i++))
+            }
+        }
+        if (blocks) bar.addView(chip("\u2298 Blocked", showBlocked, { showBlocked = !showBlocked; if (showBlocked) folderFilter = 0; shown = PAGE; renderConversations() }), gap(i++))
     }
 
     // ------------------------------------------------------------------ Sync
@@ -874,12 +1010,35 @@ class MainActivity : Activity() {
         d.add(if (isDefault) button("Switch back…", false) { DefaultSmsApp.openSettings(this) }
               else button("Make default SMS app", true) { DefaultSmsApp.request(this) }, 14)
 
+        val w = card(content)
+        w.addView(text("Home-screen widget", 18f, true))
+        w.add(text("Your newest conversations on the home screen, one tap away, with + for a new message.", 14f, false, MUTED), 8)
+        w.add(button("Add widget to home screen", false) {
+            if (!ConversationsWidget.pin(this)) android.widget.Toast.makeText(this,
+                "Your launcher can't add it from here: long-press the home screen → Widgets → SMS Tend.", android.widget.Toast.LENGTH_LONG).show()
+        }, 14)
+
+        val tidy = card(content)
+        tidy.addView(text("Tidy up", 18f, true))
+        with(Organize) {
+            toggle(tidy, "Delete old verification codes", "Received one-time codes are deleted from this phone after $CODE_DAYS days. " +
+                "Other messages are never touched." + if (!isDefault) " Needs SMS Tend as the default SMS app." else "",
+                this@MainActivity.deleteOldCodes, isDefault) { on ->
+                this@MainActivity.deleteOldCodes = on
+                if (on) Thread {
+                    val n = runCatching { cleanOldCodes(this@MainActivity, force = true) }.getOrDefault(0)
+                    main.post { android.widget.Toast.makeText(this@MainActivity, if (n > 0) "Deleted $n old codes." else "No codes older than $CODE_DAYS days.", android.widget.Toast.LENGTH_SHORT).show() }
+                }.start()
+            }
+        }
+
         val p = card(content)
         p.addView(text("Permissions", 18f, true))
         permissionLine(p, "SMS", hasSmsPermissions(), "read, receive and send")
         permissionLine(p, "Contacts", granted(Manifest.permission.READ_CONTACTS), "names instead of numbers")
         permissionLine(p, "Add contacts", granted(Manifest.permission.WRITE_CONTACTS), "names you save on the website")
         if (Build.VERSION.SDK_INT >= 33) permissionLine(p, "Notifications", granted(Manifest.permission.POST_NOTIFICATIONS), "new messages and live sync")
+        permissionLine(p, "Phone", granted(Manifest.permission.READ_PHONE_STATE), "dual SIM: choose which SIM sends")
         if (isDefault && PERMISSIONS.any { !granted(it) }) p.add(button("Allow permissions", true) { askMissing() }, 16)
         p.add(button("SMS Tend app settings", false) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -960,12 +1119,14 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_TAB = "tab"
+        const val EXTRA_NEW_MESSAGE = "newMessage"   // the widget's +: choose a contact to write to
         private const val PAGE = 60
         private const val REQUEST_PERMISSIONS = 1
         private const val REQUEST_CONTACT = 2
         private val REQUIRED = listOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS)
         // Asked for too, but optional: contact names (read, and write the names saved on the website) and notifications.
         private val PERMISSIONS = (REQUIRED + Manifest.permission.READ_CONTACTS + Manifest.permission.WRITE_CONTACTS +
+            Manifest.permission.READ_PHONE_STATE + Manifest.permission.READ_PHONE_NUMBERS +   // dual SIM: which SIM sends
             (if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList())).toTypedArray()
     }
 }

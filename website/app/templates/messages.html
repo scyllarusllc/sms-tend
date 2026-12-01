@@ -41,6 +41,7 @@
         <button id="mark-all-read" type="button" hidden><i class="fa-solid fa-check-double" aria-hidden="true"></i><span>Mark all as read</span></button>
         <span class="section-hint">Read state comes from your phone; reading here does not change the phone.</span>
       </div>
+      <div id="folder-chips" class="folder-chips mb-2" role="group" aria-label="Folders"></div>
       <div id="topic-chips" class="topic-chips mb-3" role="group" aria-label="Topics"></div>
       <div id="people"></div>
       <p id="people-empty" class="empty-state" hidden><i class="fa-regular fa-face-smile" aria-hidden="true"></i><span>No conversations here.</span></p>
@@ -48,7 +49,9 @@
     <section id="conversation" class="panel min-w-0" hidden>
       <div class="panel-heading">
         <div class="flex min-w-0 items-center gap-3"><span id="person-avatar"></span><div class="min-w-0"><h3 id="person-name"></h3><p id="person-number" class="section-hint"></p></div></div>
-        <div class="flex shrink-0 gap-2"><button id="person-contact" type="button" class="message-reply"></button>
+        <div class="flex shrink-0 gap-2"><button id="person-pin" type="button" class="icon-button" aria-pressed="false" title="Pin to the top"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i><span class="sr-only">Pin</span></button>
+        <button id="person-folders" type="button" class="icon-button" title="Folders"><i class="fa-regular fa-folder" aria-hidden="true"></i><span class="sr-only">Folders</span></button>
+        <button id="person-contact" type="button" class="message-reply"></button>
         <button id="conversation-close" type="button" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="sr-only">Close</span></button></div>
       </div>
       <p id="person-history" class="person-history"></p>
@@ -68,6 +71,15 @@
     </section>
   </div>
 </div>
+<dialog id="folder-dialog" class="contact-dialog" aria-labelledby="folder-title">
+  <form id="folder-form" method="dialog" class="space-y-4">
+    <div><h3 id="folder-title">Folders</h3><p id="folder-for" class="section-hint"></p></div>
+    <div id="folder-options" class="folder-options"></div>
+    <div class="flex gap-2"><label for="folder-new" class="sr-only">New folder</label><input id="folder-new" type="text" maxlength="40" placeholder="New folder, e.g. Family" autocomplete="off">
+      <button id="folder-add" type="button"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add</button></div>
+    <div class="flex justify-end"><button type="submit" class="action">Done</button></div>
+  </form>
+</dialog>
 <dialog id="contact-dialog" class="contact-dialog" aria-labelledby="contact-title">
   <form id="contact-form" method="dialog" class="space-y-4">
     <div class="flex items-center gap-3"><span class="avatar avatar-contact"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span>

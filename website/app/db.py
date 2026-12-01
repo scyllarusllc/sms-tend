@@ -61,6 +61,20 @@ CREATE TABLE IF NOT EXISTS blocks (
     created_at INTEGER NOT NULL,
     UNIQUE(kind, value)
 );
+CREATE TABLE IF NOT EXISTS pins (
+    key TEXT PRIMARY KEY,                    -- a person key (one number), pinned to the top on the website and phone
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE, -- your own folders: Family, Work, Bills…
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS folder_members (
+    folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,                       -- a person key
+    PRIMARY KEY (folder_id, key)
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,

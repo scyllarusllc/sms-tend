@@ -37,6 +37,7 @@ object MmsStore {
             .putExtra("file", name).putExtra("sub", subId).putExtra("from", n.from)
         val pending = PendingIntent.getBroadcast(context, name.hashCode(), done, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val manager = smsManager(context, subId)
+        context.grantUriPermission("com.android.phone", uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)   // the MMS service writes it
         try {
             manager.downloadMultimediaMessage(context, n.contentLocation, uri, null, pending)
         } catch (e: Exception) {
@@ -59,21 +60,23 @@ object MmsStore {
     /** A message made on this phone (My notes from the website, "Send to me"), stored as a received picture message. */
     fun insertLocal(context: Context, m: MmsPdu.Message): Uri? = insertReceived(context, m, -1)
 
-    private fun insertReceived(context: Context, m: MmsPdu.Message, subId: Int): Uri? {
+    private fun insertReceived(context: Context, m: MmsPdu.Message, subId: Int, box: Int = Telephony.Mms.MESSAGE_BOX_INBOX): Uri? {
         val resolver = context.contentResolver
+        val outgoing = box != Telephony.Mms.MESSAGE_BOX_INBOX
         val others = (m.to + m.cc).filter { it.isNotBlank() && !samePhone(it, m.from) }
         // One recipient (this phone): a conversation with the sender. More: a group conversation with everyone.
-        val members = if (others.size <= 1) setOf(m.from) else (setOf(m.from) + others)
+        // Sent by this phone: a conversation with the recipients.
+        val members = if (outgoing) m.to.toSet() else if (others.size <= 1) setOf(m.from) else (setOf(m.from) + others)
         val threadId = Telephony.Threads.getOrCreateThreadId(context, members)
         val date = if (m.date > 0) m.date else System.currentTimeMillis() / 1000
         val values = ContentValues().apply {
             put(Telephony.Mms.THREAD_ID, threadId)
-            put(Telephony.Mms.MESSAGE_BOX, Telephony.Mms.MESSAGE_BOX_INBOX)
-            put(Telephony.Mms.MESSAGE_TYPE, MmsPdu.TYPE_RETRIEVE_CONF)
+            put(Telephony.Mms.MESSAGE_BOX, box)
+            put(Telephony.Mms.MESSAGE_TYPE, if (outgoing) MmsPdu.TYPE_SEND_REQ else MmsPdu.TYPE_RETRIEVE_CONF)
             put(Telephony.Mms.DATE, System.currentTimeMillis() / 1000)
             put(Telephony.Mms.DATE_SENT, date)
-            put(Telephony.Mms.READ, 0)
-            put(Telephony.Mms.SEEN, 0)
+            put(Telephony.Mms.READ, if (outgoing) 1 else 0)
+            put(Telephony.Mms.SEEN, if (outgoing) 1 else 0)
             put(Telephony.Mms.CONTENT_TYPE, "application/vnd.wap.multipart.related")
             put(Telephony.Mms.MESSAGE_ID, m.messageId)
             put(Telephony.Mms.TRANSACTION_ID, m.transactionId)
@@ -82,7 +85,7 @@ object MmsStore {
             if (m.subject.isNotEmpty()) { put(Telephony.Mms.SUBJECT, m.subject); put(Telephony.Mms.SUBJECT_CHARSET, 106) }
             if (subId >= 0) put(Telephony.Mms.SUBSCRIPTION_ID, subId)
         }
-        val uri = try { resolver.insert(Telephony.Mms.Inbox.CONTENT_URI, values) } catch (e: Exception) {
+        val uri = try { resolver.insert(if (outgoing) Telephony.Mms.Outbox.CONTENT_URI else Telephony.Mms.Inbox.CONTENT_URI, values) } catch (e: Exception) {
             Log.w(TAG, "Could not store MMS: ${e.message}"); null
         } ?: return null
         val id = uri.lastPathSegment ?: return uri
@@ -111,6 +114,76 @@ object MmsStore {
         return uri
     }
 
+    // ------------------------------------------------------------------ sending
+    const val ACTION_SENT = "com.example.smstend.MMS_SENT"
+
+    /**
+     * Sends a picture message (a photo and optional text) to one number with the default SIM. The photo is scaled
+     * down to fit the carrier's MMS size limit. The message shows at once as "Sending…", then as sent or failed.
+     * Off the main thread. Returns an error to show, or null.
+     */
+    fun send(context: Context, to: String, text: String, photo: Uri, subId: Int = Sims.forAddress(context, to)): String? {
+        if (!SmsStore.isDefault(context)) return "Only the default SMS app can send picture messages."
+        val manager = Sims.manager(context, subId)
+        val limit = runCatching { manager.carrierConfigValues.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE) }.getOrDefault(0)
+            .let { if (it in 50_000..2_000_000) it else 300_000 }
+        val jpeg = runCatching { shrink(context, photo, limit - 10_000 - text.toByteArray().size) }.getOrNull()
+            ?: return "Could not read that picture."
+        val parts = buildList {
+            add(MmsPdu.Part("image/jpeg", "image.jpg", 106, jpeg))
+            if (text.isNotBlank()) add(MmsPdu.Part("text/plain", "text.txt", 106, text.trim().toByteArray()))
+        }
+        val stored = insertReceived(context, MmsPdu.Message("insert-address-token", listOf(to), emptyList(),
+            System.currentTimeMillis() / 1000, "", "", "", parts), subId, Telephony.Mms.MESSAGE_BOX_OUTBOX)
+            ?: return "Could not save the message."
+        val name = "mms-" + System.nanoTime() + ".pdu"
+        val file = File(MmsFileProvider.dir(context), name)
+        file.writeBytes(MmsPdu.encodeSendReq(listOf(to), parts))
+        val uri = MmsFileProvider.uri(context, name)
+        context.grantUriPermission("com.android.phone", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val done = Intent(ACTION_SENT).setClass(context, MmsSentReceiver::class.java)
+            .putExtra("file", name).putExtra("message", stored.toString())
+        val pending = PendingIntent.getBroadcast(context, name.hashCode(), done, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return try {
+            manager.sendMultimediaMessage(context, uri, null, null, pending)
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "MMS send could not start", e)
+            sent(context, stored, false); file.delete()
+            "Could not send the picture message: ${e.message}"
+        }
+    }
+
+    /** After Android's MMS service answers: Sent, or Failed (kept, so you can see it did not go). */
+    fun sent(context: Context, message: Uri, ok: Boolean) {
+        runCatching {
+            context.contentResolver.update(message, ContentValues().apply {
+                put(Telephony.Mms.MESSAGE_BOX, if (ok) Telephony.Mms.MESSAGE_BOX_SENT else Telephony.Mms.MESSAGE_BOX_FAILED)
+            }, null, null)
+        }.onFailure { Log.w(TAG, "Could not update MMS state: ${it.message}") }
+    }
+
+    /** A JPEG of the photo, at most `maxBytes`: smaller and lower quality until it fits. */
+    private fun shrink(context: Context, photo: Uri, maxBytes: Int): ByteArray {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(photo)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        var side = 1600
+        while (true) {
+            val sample = generateSequence(1) { it * 2 }.first { maxOf(bounds.outWidth, bounds.outHeight) / (it * 2) < side }
+            val bitmap = context.contentResolver.openInputStream(photo)!!.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: throw IllegalStateException("Not a picture")
+            val scale = minOf(1f, side.toFloat() / maxOf(bitmap.width, bitmap.height))
+            val scaled = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true) else bitmap
+            for (quality in listOf(85, 70, 55, 40)) {
+                val bytes = java.io.ByteArrayOutputStream().also { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+                if (bytes.size <= maxBytes) return bytes
+            }
+            if (side <= 320) throw IllegalStateException("Picture too large")
+            side = side * 3 / 4
+        }
+    }
+
     private fun samePhone(a: String, b: String): Boolean {
         val x = a.filter(Char::isDigit).takeLast(9); val y = b.filter(Char::isDigit).takeLast(9)
         return x.isNotEmpty() && x == y
@@ -125,13 +198,15 @@ object MmsStore {
     fun read(context: Context, threadId: Long? = null, limit: Int = 500): List<Mms> {
         val out = mutableListOf<Mms>()
         val resolver = context.contentResolver
-        val selection = "(${Telephony.Mms.MESSAGE_BOX}=1 OR ${Telephony.Mms.MESSAGE_BOX}=2)" + (threadId?.let { " AND ${Telephony.Mms.THREAD_ID}=$it" } ?: "")
+        // inbox, sent, sending, failed
+        val selection = "${Telephony.Mms.MESSAGE_BOX} IN (1,2,4,5)" + (threadId?.let { " AND ${Telephony.Mms.THREAD_ID}=$it" } ?: "")
         try {
             resolver.query(Telephony.Mms.CONTENT_URI, arrayOf(Telephony.Mms._ID, Telephony.Mms.THREAD_ID, Telephony.Mms.DATE,
                 Telephony.Mms.MESSAGE_BOX, Telephony.Mms.READ), selection, null, "${Telephony.Mms.DATE} DESC")?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
                     val id = c.getLong(0); val inbox = c.getInt(3) == 1
-                    val (text, images) = parts(context, id)
+                    val (body, images) = parts(context, id)
+                    val text = when (c.getInt(3)) { 4 -> "Sending… $body".trim(); 5 -> "⚠ Not sent. $body".trim(); else -> body }
                     out += Mms(id, c.getLong(1), address(context, id, inbox), c.getLong(2) * 1000, inbox, c.getInt(4) != 0, text, images)
                 }
             }
@@ -207,6 +282,16 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                 done.finish()
             }
         }.start()
+    }
+}
+
+/** Android's MMS service finished sending one of ours. */
+class MmsSentReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val ok = resultCode == android.app.Activity.RESULT_OK
+        if (!ok) Log.w("SmsTend", "MMS send failed: result $resultCode")
+        intent.getStringExtra("message")?.let { MmsStore.sent(context, Uri.parse(it), ok) }
+        intent.getStringExtra("file")?.let { File(MmsFileProvider.dir(context), it).delete() }
     }
 }
 
