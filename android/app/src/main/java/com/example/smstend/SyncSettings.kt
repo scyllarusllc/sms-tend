@@ -5,6 +5,7 @@ import android.os.Build
 
 /** Server URL and token, stored in SharedPreferences. */
 class SyncSettings(context: Context) {
+    val context: Context = context.applicationContext
     private val prefs = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
     var serverUrl: String

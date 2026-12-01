@@ -18,6 +18,8 @@ def person_key(address: str) -> str:
     """The same person however the phone wrote the number: digits only, without a known country code.
     Senders without digits ("Bank") keep their name, lower-cased."""
     raw = (address or '').strip()
+    if raw.startswith('h1.'):
+        return raw   # private mode: already a pseudonym (private.py)
     digits = re.sub(r'\D', '', raw)
     if not digits:
         return raw.lower()

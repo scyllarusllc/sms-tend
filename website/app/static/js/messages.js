@@ -23,6 +23,66 @@ let folderList = [], folderFilter = null;
 try { folderFilter = Number(localStorage.getItem(folderKey)) || null; } catch (_) { /* storage may be off */ }
 const lingering = new Set();   // read people kept on screen until their row has faded out
 
+// ---------------------------------------------------------------- private mode (private.js)
+// The website stores only ciphertext: everything is opened here, after it arrives. Grouping by sender, search and
+// replies happen in this browser too; topics are not worked out (they would need every message).
+let privateOn = false;
+const SIGNATURES = [/^\s*【([^【】\n]{1,20})】/, /【([^【】\n]{1,20})】\s*$/, /^\s*\[([^\[\]\n]{2,30})\]/];
+const signatureOf = body => { for (const r of SIGNATURES) { const m = (body || '').match(r); if (m) return m[1].trim(); } return ''; };
+
+async function openPeopleList(list, q) {
+  if (!privateOn) return list;
+  for (const p of list) {
+    const inner = await PrivateMode.open(p.last.body);
+    if (inner) { p.address = inner.a; p.last.body = inner.b; if (!p.name && inner.n) p.name = inner.n; }
+    else p.last.body = '🔒';
+    const sign = p.last.type !== 'sent' ? signatureOf(p.last.body) : '';
+    p.topics = []; p.last.topics = [];
+    p.person = p.name ? {id: 'name:' + p.name.toLowerCase().split(/\s+/).join(' '), name: p.name}
+             : sign ? {id: 'sign:' + sign.toLowerCase(), name: sign} : {id: 'key:' + p.key, name: ''};
+  }
+  const s = (q || '').toLowerCase();
+  return s ? list.filter(p => (p.name || '').toLowerCase().includes(s) || (p.address || '').includes(s) || p.last.body.toLowerCase().includes(s)) : list;
+}
+
+async function openConversationData(d) {
+  if (!privateOn) return d;
+  for (const m of d.messages) {
+    const inner = await PrivateMode.open(m.body);
+    m.body = inner ? inner.b : '🔒';
+    m.topics = [];
+    if (inner && inner.a && d.person.address.startsWith('h1.')) d.person.address = inner.a;
+    if (inner && inner.n && !d.person.name) d.person.name = inner.n;
+  }
+  for (const r of d.replies) r.body = await PrivateMode.openText(r.body);
+  d.person.topics = [];
+  return d;
+}
+
+async function privateGate() {
+  const state = await request('/api/private');
+  privateOn = state.enabled;
+  document.getElementById('person-contact').hidden = privateOn;   // names stay on the phone in private mode
+  if (!privateOn || await PrivateMode.restore()) return;
+  const panel = document.getElementById('private-unlock');
+  document.getElementById('people-view').hidden = document.getElementById('messages-view').hidden = true;
+  document.querySelector('.view-tabs').hidden = true;
+  panel.hidden = false;
+  await new Promise(resolve => {
+    document.getElementById('private-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const status = document.getElementById('private-status');
+      const button = document.getElementById('private-open');
+      button.disabled = true; status.textContent = 'Checking…';
+      try {
+        await PrivateMode.unlock(state, document.getElementById('private-password').value, document.getElementById('private-remember').checked);
+        panel.hidden = true; document.querySelector('.view-tabs').hidden = false; resolve();
+      } catch (error) { status.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+  });
+}
+
 // ---------------------------------------------------------------- time labels
 function ago(ms) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
@@ -112,10 +172,11 @@ const visible = p => !onlyUnread || p.unread > 0 || p.key === personKey || linge
 
 async function loadPeople() {
   const q = search.value.trim();
-  const data = await request('/api/people?blocked=' + showBlocked + (q ? '&q=' + encodeURIComponent(q) : ''));
+  const data = await request('/api/people?blocked=' + showBlocked + (q && !privateOn ? '&q=' + encodeURIComponent(q) : ''));
   folderList = (await request('/api/folders')).folders;
   if (folderFilter && !folderList.some(f => f.id === folderFilter)) folderFilter = null;
-  people = grouped() ? groupSenders(data.people) : data.people;
+  const list = await openPeopleList(data.people, q);
+  people = grouped() ? groupSenders(list) : list;
   renderPeople(q, data.unread);
   if (personKey) { await loadConversation(); updateOrganize(); }
 }
@@ -358,7 +419,7 @@ async function loadConversation() {
   document.getElementById('number-chips').hidden = true;
   document.querySelector('#conversation-reply .reply-choose')?.remove();
   let data;
-  try { data = await request('/api/people/conversation?key=' + encodeURIComponent(personKey)); }
+  try { data = await openConversationData(await request('/api/people/conversation?key=' + encodeURIComponent(personKey))); }
   catch (error) { closePerson(); throw error; }
   const p = data.person;
   document.getElementById('person-name').textContent = p.name || p.address;
@@ -445,10 +506,10 @@ async function loadSender() {
   let g = people.find(x => x.key === personKey);
   if (!g) {   // opened from a link before the list was grouped
     const data = await request('/api/people?blocked=' + showBlocked);
-    g = groupSenders(data.people).find(x => x.key === personKey);
+    g = groupSenders(await openPeopleList(data.people)).find(x => x.key === personKey);
     if (!g) { closePerson(); throw Error('This sender is not in your messages any more.'); }
   }
-  const parts = await Promise.all(g.numbers.map(n => request('/api/people/conversation?key=' + encodeURIComponent(n.key))));
+  const parts = await Promise.all(g.numbers.map(async n => openConversationData(await request('/api/people/conversation?key=' + encodeURIComponent(n.key)))));
   const many = parts.length > 1;
   const messages = [], replies = [];
   parts.forEach(d => {
@@ -551,7 +612,7 @@ function messageRow(m) {
   const device = deviceEl(m.deviceId);
   if (device) meta.append(device);
   meta.append(timeEl(m.timestamp));
-  if (!m.name) {   // a bare number: give it a name
+  if (!m.name && !privateOn) {   // a bare number: give it a name (not in private mode: names stay on the phone)
     const add = el('button', undefined, 'message-reply');
     add.type = 'button';
     add.append(icon('user-plus'), 'Add to contacts');
@@ -571,7 +632,16 @@ function messageRow(m) {
 
 async function loadMessages() {
   const q = search.value.trim();
-  const data = await request('/api/messages?limit=500&blocked=' + showBlocked + (q ? '&q=' + encodeURIComponent(q) : ''));
+  const data = await request('/api/messages?limit=500&blocked=' + showBlocked + (q && !privateOn ? '&q=' + encodeURIComponent(q) : ''));
+  if (privateOn) {   // open each one; search here
+    for (const m of data.messages) {
+      const inner = await PrivateMode.open(m.body);
+      m.body = inner ? inner.b : '🔒'; m.topics = [];
+      if (inner) { m.address = inner.a; m.name = inner.n || ''; }
+    }
+    const s = q.toLowerCase();
+    if (s) data.messages = data.messages.filter(m => m.body.toLowerCase().includes(s) || (m.address || '').includes(s) || (m.name || '').toLowerCase().includes(s));
+  }
   document.getElementById('messages').replaceChildren(...data.messages.map(messageRow));
   document.getElementById('empty').hidden = data.total > 0;
   document.getElementById('count').textContent = (q ? data.messages.length + ' matching · ' : '') + data.total + ' total';
@@ -672,7 +742,9 @@ replyForm.addEventListener('submit', async event => {
     const at = document.getElementById('reply-at');
     const sendAt = at.value ? new Date(at.value).getTime() : null;
     if (sendAt && sendAt < Date.now()) throw new Error('Pick a time in the future, or clear it to send now.');
-    await request('/api/outbox', 'POST', {address: replyAddress, body: replyBody.value, sendAt});
+    // Private mode: the number and the text are encrypted here; only your phone can read them.
+    const [address, text] = privateOn ? [await PrivateMode.seal(replyAddress), await PrivateMode.seal(replyBody.value)] : [replyAddress, replyBody.value];
+    await request('/api/outbox', 'POST', {address, body: text, sendAt});
     replyBody.value = '';
     at.value = '';
     countReply();
@@ -745,6 +817,7 @@ async function loadOutbox() {
   try {
     await sessionReady;
     const {replies} = await request('/api/outbox?limit=20');
+    if (privateOn) for (const r of replies) { r.address = await PrivateMode.openText(r.address); r.body = await PrivateMode.openText(r.body); }
     const pending = replies.filter(r => r.status === 'queued' || r.status === 'sending');
     // In People view the conversation shows its own replies; the panel lists only what is still on its way.
     const shown = view !== 'messages' ? pending : replies;
@@ -764,6 +837,7 @@ setInterval(() => { load(); loadOutbox(); }, 30000);
 (async () => {
   await sessionReady;
   await topicsReady;
+  await privateGate();   // private mode: unlock first
   const hash = new URLSearchParams(location.hash.slice(1));
   const fromHash = hash.get('p');
   if (fromHash) personKey = fromHash;

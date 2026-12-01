@@ -44,7 +44,13 @@ object ReadSync {
         if (!ready(context, settings) || !SmsStore.isDefault(context)) return 0
         var changed = 0
         for (mark in SyncClient(settings).readMarks()) {
-            changed += SmsStore.setRead(context, mark.address, mark.body, mark.timestamp, mark.read)
+            // Private mode: the website only has the encrypted message; open it for the number and text.
+            var address = mark.address; var body = mark.body
+            if (PrivateMode.isEncrypted(body)) {
+                val inner = runCatching { org.json.JSONObject(PrivateMode.open(context, body)) }.getOrNull() ?: continue
+                address = inner.optString("a"); body = inner.optString("b")
+            }
+            changed += SmsStore.setRead(context, address, body, mark.timestamp, mark.read)
         }
         return changed
     }

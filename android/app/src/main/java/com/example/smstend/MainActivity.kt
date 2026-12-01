@@ -66,6 +66,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // Tablets and foldables: list and conversation side by side; nothing changes on a phone.
+        runCatching { androidx.window.embedding.RuleController.getInstance(this)
+            .setRules(androidx.window.embedding.RuleController.parseRules(this, R.xml.split_rules)) }
         settings = SyncSettings(this)
         selected = state?.getInt("tab") ?: intent.getIntExtra(EXTRA_TAB, 0)
         root = column().apply { setBackgroundColor(BG) }
@@ -231,6 +234,10 @@ class MainActivity : Activity() {
             c.add(button("Allow", true) { askMissing() }, 14)
             return
         }
+        if (AutoReply.enabled(this)) content.add(text("Auto-reply is on · tap to change", 13f, true, MINT).apply {
+            setPadding(dp(4), dp(6), dp(4), dp(2))
+            setOnClickListener { selected = 2; showPage() }
+        }, 12)
         val search = input("Search, or type a name or number", query, InputType.TYPE_CLASS_TEXT)
         content.add(search, 20)
         // One segmented control for the three views, then the read filters; new messages start from the + button.
@@ -347,8 +354,8 @@ class MainActivity : Activity() {
         val folder = Organize.folders(this).firstOrNull { it.id == folderFilter }
         val organized = conversations
             .filter { Organize.isBlocked(this, it.address, it.last.body, it.last.type == "sent") == showBlocked }
-            .filter { folder == null || Organize.key(it.address) in folder.keys }
-            .sortedByDescending { Organize.key(it.address) in pins }
+            .filter { folder == null || Organize.rk(this, it.address) in folder.keys }
+            .sortedByDescending { Organize.rk(this, it.address) in pins }
         val pool = if (!onlyUnread) organized else organized.filter { it.unread > 0 || it.threadId in lingering }
         val matches = if (q.isEmpty()) pool else pool.filter {
             it.name.lowercase().contains(q) || it.address.lowercase().contains(q) ||
@@ -397,6 +404,8 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 minHeight = dp(40)
                 maxLines = 1
+                // Shrinks to fit a narrow pane (tablet split, small phones) instead of cutting the word.
+                setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 setPadding(dp(6), dp(8), dp(6), dp(8))
                 background = RippleDrawable(ColorStateList.valueOf(0x3034D399), if (on) shape(MINT, 12, false) else null, shape(CARD, 12, false))
                 isSelected = on
@@ -544,7 +553,7 @@ class MainActivity : Activity() {
 
     private fun pinMark(top: LinearLayout, g: List<SmsStore.Conversation>) {
         val pins = Organize.pins(this)
-        if (g.none { Organize.key(it.address) in pins }) return
+        if (g.none { Organize.rk(this, it.address) in pins }) return
         top.addView(text("\uD83D\uDCCC", 12f, false, MUTED).apply { contentDescription = "Pinned" },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
     }
@@ -564,7 +573,7 @@ class MainActivity : Activity() {
     private fun organizeMenu(title: String, g: List<SmsStore.Conversation>) {
         val addresses = g.map { it.address }
         val unread = g.sumOf { it.unread } > 0
-        val pinned = g.any { Organize.key(it.address) in Organize.pins(this) }
+        val pinned = g.any { Organize.rk(this, it.address) in Organize.pins(this) }
         val private = g.any { Organize.isPrivate(this, it.address) }
         val items = listOf<Pair<String, () -> Unit>>(
             (if (unread) "Mark as read" else "Mark as unread") to {
@@ -589,7 +598,7 @@ class MainActivity : Activity() {
 
     /** Tick the folders this conversation belongs to; "New folder" adds one. Same folders as your website. */
     private fun folderDialog(title: String, addresses: List<String>) {
-        val keys = addresses.map(Organize::key)
+        val keys = addresses.map { Organize.rk(this, it) }
         val folders = Organize.folders(this)
         val checked = folders.map { f -> keys.any { it in f.keys } }.toBooleanArray()
         val builder = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Folders · $title")
@@ -773,6 +782,7 @@ class MainActivity : Activity() {
         }
         live.add(text("A quiet notification shows while it runs. Every 15 minutes a fallback check runs too, and both start again after a restart.", 13f, false, MUTED), 14)
         proCard(pro)
+        if (settings.token.isNotEmpty()) privateCard(pro)
         serviceChanged(false)
     }
 
@@ -853,6 +863,114 @@ class MainActivity : Activity() {
             })
     }
 
+    /** Private mode (Pro): end-to-end encryption between this phone and your browser. See PrivateMode. */
+    private fun privateCard(pro: Boolean) {
+        val c = card(content)
+        val title = row()
+        title.addView(text("Private mode", 18f, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        title.addView(pill("Pro", pro))
+        c.addView(title)
+        val on = PrivateMode.websiteSaysOn(this)
+        val unlocked = PrivateMode.keys(this) != null
+        val status = text("", 13f, true, MINT)
+        fun working(message: String) { status.text = message }
+        when {
+            !on -> {
+                c.add(text("Encrypts your messages on this phone before they leave it. Your website stores only ciphertext " +
+                    "it cannot read; you read them in your browser with a private password. Nobody else, not even us, can.", 14f, false, MUTED), 8)
+                c.add(text("If you forget the password, the website's copy is lost (this phone keeps every message).", 13f, false, MUTED), 6)
+                c.add(if (pro) button("Turn on private mode", true) { turnOnPrivate(status) }
+                      else button("Get SMS Tend Pro for private mode", false) { offerPro(true) }, 14)
+            }
+            !unlocked -> {
+                c.add(text("On for your account. Enter your private password so this phone can sync.", 14f, false, MUTED), 8)
+                val pw = input("Private password", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                c.add(pw, 12)
+                c.add(button("Unlock", true) {
+                    val password = pw.text.toString()
+                    working("Checking…")
+                    Thread {
+                        val error = runCatching { unlockPrivate(password) }.exceptionOrNull()
+                        main.post { if (error == null) { showPage(); autoSync() } else working(error.message ?: "Could not unlock") }
+                    }.start()
+                }, 10)
+            }
+            else -> {
+                c.add(text("On. Messages are encrypted on this phone; your website stores only ciphertext. " +
+                    "Read them on the website with your private password.", 14f, false, MUTED), 8)
+                c.add(button("Turn off private mode", false) {
+                    android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                        .setTitle("Turn off private mode?")
+                        .setMessage("The encrypted copy on your website is deleted, then this phone uploads your messages again without encryption.")
+                        .setPositiveButton("Turn off") { _, _ ->
+                            working("Turning off…")
+                            Thread {
+                                val error = runCatching {
+                                    SyncClient(settings).call("POST", "/api/private/disable", "{}")
+                                    PrivateMode.forget(this); PrivateMode.setWebsiteSaysOn(this, false); settings.fullSyncedFor = ""
+                                }.exceptionOrNull()
+                                main.post { if (error == null) { showPage(); autoSync() } else working(error.message ?: "Could not turn it off") }
+                            }.start()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }, 14)
+            }
+        }
+        c.add(status, 8)
+    }
+
+    private fun turnOnPrivate(status: TextView) {
+        val first = input("Private password (at least 8 characters)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val second = input("Same password again", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val form = column().apply { setPadding(dp(20), dp(8), dp(20), 0); addView(first); add(second, 10) }
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Turn on private mode")
+            .setMessage("Your website's current copy is deleted and this phone uploads everything again, encrypted. " +
+                "Write the password down: without it the website's copy can't be read by anyone.")
+            .setView(form)
+            .setPositiveButton("Turn on") { _, _ ->
+                val password = first.text.toString()
+                when {
+                    password.length < 8 -> status.text = "Use at least 8 characters."
+                    password != second.text.toString() -> status.text = "The two passwords are not the same."
+                    else -> {
+                        status.text = "Encrypting… (this takes a few seconds)"
+                        Thread {
+                            val error = runCatching { enablePrivate(password) }.exceptionOrNull()
+                            main.post { if (error == null) { showPage(); autoSync() } else status.text = error.message ?: "Could not turn it on" }
+                        }.start()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** New salts, the verifier for the website and the key for this phone; the website deletes its plaintext copy. */
+    private fun enablePrivate(password: String) {
+        val random = java.security.SecureRandom()
+        val salt1 = ByteArray(16).also(random::nextBytes); val salt2 = ByteArray(16).also(random::nextBytes)
+        val verifier = PrivateMode.b64u(PrivateMode.derive(password, salt1))
+        val key = PrivateMode.derive(password, salt2)
+        SyncClient(settings).call("POST", "/api/private/enable", org.json.JSONObject().put("salt1", PrivateMode.b64u(salt1))
+            .put("salt2", PrivateMode.b64u(salt2)).put("iterations", PrivateMode.ITERATIONS).put("verifier", verifier).toString())
+        PrivateMode.remember(this, key)
+        PrivateMode.setWebsiteSaysOn(this, true)
+        settings.fullSyncedFor = ""   // everything goes up again, encrypted
+    }
+
+    /** Another phone, or a new install: the account is already private; check the password and keep the key. */
+    private fun unlockPrivate(password: String) {
+        val client = SyncClient(settings)
+        val state = org.json.JSONObject(client.call("GET", "/api/private"))
+        if (!state.optBoolean("enabled")) { PrivateMode.setWebsiteSaysOn(this, false); return }
+        val iterations = state.getInt("iterations")
+        val verifier = PrivateMode.b64u(PrivateMode.derive(password, PrivateMode.unb64u(state.getString("salt1")), iterations))
+        try { client.call("POST", "/api/private/check", org.json.JSONObject().put("verifier", verifier).toString()) }
+        catch (e: IllegalStateException) { throw IllegalStateException(if ("403" in (e.message ?: "")) "Wrong private password." else e.message) }
+        PrivateMode.remember(this, PrivateMode.derive(password, PrivateMode.unb64u(state.getString("salt2")), iterations))
+        settings.fullSyncedFor = ""
+    }
+
     /** SMS Tend Pro: what it adds, the price from Google Play, and subscribe / manage. */
     private fun proCard(pro: Boolean) {
         val c = card(content)
@@ -885,6 +1003,28 @@ class MainActivity : Activity() {
             }
         }
         c.add(text("Monthly subscription through Google Play. Cancel at any time in Google Play; you will not be charged if you cancel during the trial.", 12f, false, MUTED), 10)
+    }
+
+    private fun autoUntilLabel(): String {
+        val until = AutoReply.until(this)
+        return if (until <= 0) "Stays on until you turn it off." else
+            "Turns itself off " + android.text.format.DateUtils.getRelativeDateTimeString(this, until,
+                android.text.format.DateUtils.MINUTE_IN_MILLIS, android.text.format.DateUtils.WEEK_IN_MILLIS, 0) + "."
+    }
+
+    /** When auto-reply turns itself off again. */
+    private fun chooseAutoUntil() {
+        val now = java.util.Calendar.getInstance()
+        val morning = (now.clone() as java.util.Calendar).apply {
+            add(java.util.Calendar.DAY_OF_YEAR, 1); set(java.util.Calendar.HOUR_OF_DAY, 8); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0)
+        }.timeInMillis
+        val options = listOf("When I turn it off" to 0L, "In 1 hour" to now.timeInMillis + 3600_000L,
+            "In 2 hours" to now.timeInMillis + 2 * 3600_000L, "Tomorrow at 8:00" to morning, "In a week" to now.timeInMillis + 7 * 86_400_000L)
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Turn auto-reply off…")
+            .setItems(options.map { it.first }.toTypedArray()) { _, i -> AutoReply.setUntil(this, options[i].second); showPage() }
+            .setOnCancelListener { AutoReply.setUntil(this, 0); showPage() }
+            .show()
     }
 
     private fun toggle(parent: LinearLayout, title: String, description: String, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
@@ -1017,6 +1157,23 @@ class MainActivity : Activity() {
             if (!ConversationsWidget.pin(this)) android.widget.Toast.makeText(this,
                 "Your launcher can't add it from here: long-press the home screen → Widgets → SMS Tend.", android.widget.Toast.LENGTH_LONG).show()
         }, 14)
+
+        val auto = card(content)
+        auto.addView(text("Auto-reply", 18f, true))
+        auto.add(text("Answers new SMS with your message: driving, on holiday, in a meeting. At most once per person every " +
+            "${AutoReply.QUIET_HOURS} hours; never to banks, codes or other service senders.", 14f, false, MUTED), 8)
+        val autoText = input("Your auto-reply", AutoReply.text(this), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        toggle(auto, "Auto-reply on", autoUntilLabel(), AutoReply.enabled(this), isDefault) { on ->
+            AutoReply.setText(this, autoText.text.toString())
+            AutoReply.setEnabled(this, on)
+            if (on) chooseAutoUntil() else showPage()
+        }
+        auto.add(autoText, 12)
+        auto.add(button("Save message", false) {
+            AutoReply.setText(this, autoText.text.toString())
+            android.widget.Toast.makeText(this, "Saved.", android.widget.Toast.LENGTH_SHORT).show()
+        }, 10)
+        toggle(auto, "Only people in my contacts", "Leave on to never answer strangers.", AutoReply.contactsOnly(this)) { AutoReply.setContactsOnly(this, it) }
 
         val tidy = card(content)
         tidy.addView(text("Tidy up", 18f, true))

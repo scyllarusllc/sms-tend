@@ -75,6 +75,8 @@ dependencies {
     // Google Play services ask for androidx.fragment 1.1.0 (2019); Play flags that version, so use a current one.
     implementation("androidx.fragment:fragment:1.9.1")
     testImplementation("junit:junit:4.13.2")
+    // Tablets and foldables: the conversation opens beside the list (activity embedding, res/xml/split_rules.xml).
+    implementation("androidx.window:window:1.3.0")
     // Sign in with Google (Credential Manager) for smstend.com: the system's account sheet, no Google password typed here.
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")

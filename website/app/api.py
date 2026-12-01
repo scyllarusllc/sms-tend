@@ -216,6 +216,7 @@ class MessageIn(BaseModel):
     type: Literal['inbox', 'sent'] = 'inbox'
     name: str = Field('', max_length=128, description="contact name on the phone, '' if unknown")
     read: bool = Field(True, description="the phone's READ flag; older apps do not send it, so it defaults to read")
+    bodyTag: str = Field('', max_length=64, description='private mode: keyed tag of the text (private.py)')
 
 
 MAX_BATCH = 5000
@@ -224,7 +225,8 @@ SAME_SMS_MILLIS = 60_000
 
 def message_id(m: MessageIn) -> str:
     """Stable id, so syncing the same SMS twice stores it once."""
-    return hashlib.sha256(f'{m.deviceId}|{m.address}|{m.timestamp}|{m.body}'.encode()).hexdigest()[:16]
+    text = m.bodyTag or m.body   # private mode: the body is ciphertext with a random nonce, its tag is stable
+    return hashlib.sha256(f'{m.deviceId}|{m.address}|{m.timestamp}|{text}'.encode()).hexdigest()[:16]
 
 
 @router.post('/api/messages')
@@ -240,6 +242,14 @@ def upload_messages(request: Request, payload: list | dict = Body(...), _device:
     except ValidationError as exc:
         first = exc.errors()[0]
         raise HTTPException(400, f"{'.'.join(map(str, first['loc'])) or 'message'}: {first['msg']}") from None
+    from . import private
+    secret = private.enabled(db)
+    for m in messages:   # never mix: plaintext into a private account, or ciphertext into a normal one
+        encrypted = m.body.startswith(private.PREFIX_ENC) and m.address.startswith(private.PREFIX_TAG) and bool(m.bodyTag)
+        if secret and not encrypted:
+            raise HTTPException(409, 'Private mode is on: enter your private password in the app (Sync tab).')
+        if not secret and (encrypted or m.bodyTag):
+            raise HTTPException(409, 'Private mode is off on the website: the app will upload again without encryption.')
     now = int(time.time() * 1000)
     rows = {message_id(m): m for m in messages}
     known = set()
@@ -249,21 +259,24 @@ def upload_messages(request: Request, payload: list | dict = Body(...), _device:
         # The same SMS can come with two timestamps: the instant upload uses the carrier's time, a sync reads the
         # time the phone stored it (a second or two later). Same phone, number and text within a minute = one SMS.
         m = rows[i]
-        twin = db.execute('SELECT id FROM messages WHERE device_id=? AND address=? AND body=? AND type=? '
-                          'AND ABS(timestamp-?)<=? LIMIT 1', (m.deviceId.strip() or 'unknown', m.address.strip(), m.body,
+        twin = db.execute(f"SELECT id FROM messages WHERE device_id=? AND address=? AND {'body_tag' if m.bodyTag else 'body'}=? AND type=? "
+                          'AND ABS(timestamp-?)<=? LIMIT 1', (m.deviceId.strip() or 'unknown', m.address.strip(), m.bodyTag or m.body,
                                                              m.type, m.timestamp, SAME_SMS_MILLIS)).fetchone()
         if twin:
             rows[twin[0]] = rows.pop(i)
             known.add(twin[0])
     with db:   # New messages are added; a re-sync fills in contact names and follows the phone's read flag.
-        db.executemany('INSERT INTO messages(id,device_id,address,body,timestamp,type,received_at,name,read) VALUES (?,?,?,?,?,?,?,?,?) '
+        db.executemany('INSERT INTO messages(id,device_id,address,body,timestamp,type,received_at,name,read,body_tag) VALUES (?,?,?,?,?,?,?,?,?,?) '
                        "ON CONFLICT(id) DO UPDATE SET "
                        "name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE messages.name END, "
                        "read=excluded.read, "
                        # Read on the website and now read on the phone too: in step again, follow the phone from here.
                        "read_override=CASE WHEN messages.read_override=excluded.read THEN NULL ELSE messages.read_override END",
                        [(i, m.deviceId.strip() or 'unknown', m.address.strip(), m.body, m.timestamp, m.type, now, m.name.strip(),
-                         1 if m.read or m.type == 'sent' else 0) for i, m in rows.items()])
+                         1 if m.read or m.type == 'sent' else 0, m.bodyTag) for i, m in rows.items()])
+    from . import webpush   # browsers that asked for notifications hear about new SMS, even with no tab open
+    webpush.notify_new(db, [{'address': m.address.strip(), 'body': m.body, 'type': m.type, 'read': bool(m.read),
+                             'timestamp': m.timestamp, 'name': m.name.strip()} for i, m in rows.items() if i not in known])
     if config.HOSTED:   # funnel: first successful sync
         from . import accounts
         adb = accounts.connect()
@@ -305,8 +318,8 @@ ADDRESS_CHARS = set('+0123456789 ()-.#*')
 
 
 class ReplyIn(BaseModel):
-    address: str = Field(min_length=1, max_length=64)
-    body: str = Field(min_length=1, max_length=1600)
+    address: str = Field(min_length=1, max_length=200)          # private mode: ciphertext, longer than a number
+    body: str = Field(min_length=1, max_length=2400)
     sendAt: int | None = Field(None, ge=0, le=10**14, description='schedule: send at this time (ms since epoch)')
 
 
@@ -327,8 +340,12 @@ def _outbox_row(r) -> dict:
 
 @router.post('/api/outbox')
 def queue_reply(body: ReplyIn, _session: dict = Depends(require_csrf), db=Depends(get_db)):
+    from . import private
     address = body.address.strip()
-    if not address or not set(address) <= ADDRESS_CHARS or not any(c.isdigit() for c in address):
+    if private.enabled(db):   # private mode: the browser encrypted the number and the text; only the phone can read them
+        if not (address.startswith(private.PREFIX_ENC) and body.body.startswith(private.PREFIX_ENC)):
+            raise HTTPException(409, 'Private mode: unlock with your private password first.')
+    elif not address or not set(address) <= ADDRESS_CHARS or not any(c.isdigit() for c in address):
         raise HTTPException(400, 'address: only phone numbers can receive a reply (digits, +, spaces, dashes)')
     if not body.body.strip():
         raise HTTPException(400, 'body: write a message')

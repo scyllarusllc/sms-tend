@@ -28,6 +28,16 @@ async function loadPairing() {
   } catch (error) { message.textContent = error.message; }
 }
 
+// Same rule as the website (people.person_key) and the phone (Organize.key): "+1 555 123 4567" = "5551234567".
+function personKey(address) {
+  const raw = address.trim(), digits = raw.replace(/\D/g, '');
+  if (!digits) return raw.toLowerCase();
+  for (const [code, national] of [['86', 11], ['1', 10]]) {
+    if (digits.length === code.length + national && digits.startsWith(code) && (raw.startsWith('+') || raw.startsWith('00') || code === '86')) return digits.slice(code.length);
+  }
+  return digits;
+}
+
 // Blocked numbers and words: kept on the server, applied to the Messages lists.
 const blockList = document.getElementById('block-list');
 function renderBlocks(blocks) {
@@ -40,7 +50,9 @@ function renderBlocks(blocks) {
       try { renderBlocks((await request('/api/blocks/' + b.id, 'DELETE')).blocks); notify('Unblocked.'); }
       catch (error) { notify(error.message, true); }
     });
-    li.append(el('span', b.kind === 'number' ? 'Number' : 'Word', 'badge'), el('span', b.value, 'block-value'), remove);
+    // Private mode: a blocked number is stored as its pseudonym; the website can't show which number it is.
+    const shownValue = b.value.startsWith('h1.') ? '🔒 hidden number' : b.value;
+    li.append(el('span', b.kind === 'number' ? 'Number' : 'Word', 'badge'), el('span', shownValue, 'block-value'), remove);
     return li;
   }) : [el('li', 'Nothing blocked.', 'section-hint')]));
 }
@@ -48,7 +60,13 @@ document.getElementById('block-form').addEventListener('submit', async event => 
   event.preventDefault();
   const value = document.getElementById('block-value');
   try {
-    renderBlocks((await request('/api/blocks', 'POST', {kind: document.getElementById('block-kind').value, value: value.value})).blocks);
+    const kind = document.getElementById('block-kind').value;
+    let v = value.value;
+    if (kind === 'number' && (await request('/api/private')).enabled) {   // private mode: block the pseudonym
+      if (!await PrivateMode.restore()) throw new Error('Private mode: unlock on the Messages page first.');
+      v = await PrivateMode.keyTag(personKey(v));
+    }
+    renderBlocks((await request('/api/blocks', 'POST', {kind, value: v})).blocks);
     value.value = '';
     notify('Blocked.');
   } catch (error) { notify(error.message, true); }

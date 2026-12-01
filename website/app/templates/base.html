@@ -27,7 +27,7 @@
   {% include "_footer.html" %}
   <div id="notice" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="{{ asset('js/stimulus-app.js') }}"></script>
-  {% if signed_in %}<script src="{{ asset('js/common.js') }}" defer></script><script src="{{ asset('js/notify.js') }}" defer></script>{% endif %}
+  {% if signed_in %}<script src="{{ asset('js/common.js') }}" defer></script><script src="{{ asset('js/private.js') }}" defer></script><script src="{{ asset('js/notify.js') }}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

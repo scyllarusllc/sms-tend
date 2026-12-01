@@ -16,6 +16,7 @@ data class ReadMark(val address: String, val body: String, val timestamp: Long, 
 
 /** Talks to the website. Call it off the main thread. */
 class SyncClient(private val settings: SyncSettings) {
+    private val context get() = settings.context
 
     companion object {
         /**
@@ -89,8 +90,18 @@ class SyncClient(private val settings: SyncSettings) {
     /** Returns how many messages the server added (duplicates are ignored server-side). */
     fun upload(messages: List<SmsMessageData>): Int {
         if (messages.isEmpty() || !settings.uploadConsent) return 0   // nothing leaves the phone before the disclosure
+        // Private mode: only ever ciphertext. Without the key on this phone, nothing goes up until you unlock it.
+        val private = PrivateMode.websiteSaysOn(context)
+        val keys = if (private) PrivateMode.keys(context) ?: throw IllegalStateException("Private mode: enter your private password on the Sync tab") else null
         val payload = JSONArray().apply {   // "Me" (My notes) is already on the website as notes
-            messages.filter { it.address != MeNotes.SENDER }.forEach { put(it.toJson(settings.deviceId)) }
+            messages.filter { it.address != MeNotes.SENDER }.forEach { m ->
+                val json = m.toJson(settings.deviceId)
+                if (keys != null) {
+                    val (address, body, bodyTag) = PrivateMode.seal(keys, m)
+                    json.put("address", address).put("body", body).put("bodyTag", bodyTag).put("name", "")
+                }
+                put(json)
+            }
         }
         if (payload.length() == 0) return 0
         val conn = URL("${settings.serverUrl}/api/messages").openConnection() as HttpURLConnection
@@ -106,6 +117,10 @@ class SyncClient(private val settings: SyncSettings) {
             val code = conn.responseCode
             if (settings.serverUrl == SyncSettings.DEMO_URL) {
                 if (code in 200..299) settings.demoVerified = true else if (code == 401 || code == 403) settings.demoVerified = false
+            }
+            if (code == 409) {   // private mode was turned on or off (another phone, the website): upload everything again
+                PrivateMode.setWebsiteSaysOn(context, !private)
+                settings.fullSyncedFor = ""
             }
             if (code !in 200..299) {
                 val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
@@ -124,7 +139,8 @@ class SyncClient(private val settings: SyncSettings) {
         val list = JSONObject(body).getJSONArray("replies")
         return (0 until list.length()).map { i ->
             val r = list.getJSONObject(i)
-            Reply(r.getLong("id"), r.getString("address"), r.getString("body"))
+            // Private mode: the browser encrypted the number and the text; only this phone can read them.
+            Reply(r.getLong("id"), PrivateMode.open(context, r.getString("address")), PrivateMode.open(context, r.getString("body")))
         }
     }
 

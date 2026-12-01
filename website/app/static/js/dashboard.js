@@ -97,7 +97,8 @@ function render(s) {
   ]}, {horizontal: true, onPick: i => location.assign('/messages#q=' + encodeURIComponent('topic:' + s.topics[i].code))}));
   table('table-topics', ['Topic', 'Messages'], s.topics.map(x => [x.label, x.count]));
 
-  const who = s.top_people;
+  // Private mode: the server only knows pseudonyms; the names are on the Messages page once unlocked.
+  const who = s.top_people.map((p, i) => p.label.startsWith('h1.') ? {...p, label: '🔒 Person ' + (i + 1)} : p);
   draw('chart-people', bars({labels: who.map(p => p.label.length > 18 ? p.label.slice(0, 17) + '…' : p.label), datasets: [
     {label: 'Messages', data: who.map(p => p.count), backgroundColor: C.received},
   ]}, {horizontal: true, onPick: i => location.assign('/messages#p=' + encodeURIComponent(who[i].key))}));

@@ -31,16 +31,36 @@ object Notifier {
         val threadId = try { SmsStore.threadIdFor(context, m.address) } catch (e: Exception) { 0L }
         val open = PendingIntent.getActivity(context, threadId.toInt(),
             ThreadActivity.intent(context, threadId, m.address), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        manager.notify(notificationId(threadId), Notification.Builder(context, CHANNEL)
+        val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(if (secret) context.getString(R.string.private_title) else m.name.ifEmpty { m.address })
-            .setContentText(if (secret) context.getString(R.string.private_text) else m.body)
-            .setStyle(Notification.BigTextStyle().bigText(if (secret) context.getString(R.string.private_text) else m.body))
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(open)
             .setAutoCancel(true)
-            .addAction(markReadAction(context, threadId))
-            .build())
+        if (secret) {   // private: nothing readable on the lock screen, and no reply from it
+            builder.setContentTitle(context.getString(R.string.private_title)).setContentText(context.getString(R.string.private_text))
+                .addAction(markReadAction(context, threadId))
+        } else {
+            // A chat-style notification with Reply and Mark as read: what Android Auto and watches read out and answer.
+            val sender = android.app.Person.Builder().setName(m.name.ifEmpty { m.address }).setKey(m.address).build()
+            val me = android.app.Person.Builder().setName(context.getString(R.string.you)).build()
+            builder.setStyle(Notification.MessagingStyle(me).addMessage(m.body, m.timestamp, sender))
+                .setContentTitle(m.name.ifEmpty { m.address }).setContentText(m.body)
+                .addAction(replyAction(context, threadId, m.address))
+                .addAction(markReadAction(context, threadId))
+        }
+        manager.notify(notificationId(threadId), builder.build())
+    }
+
+    /** "Reply" on the notification: type (or, in the car, say) an answer; it is sent with the conversation's SIM. */
+    private fun replyAction(context: Context, threadId: Long, address: String): Notification.Action {
+        val intent = Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.REPLY)
+            .putExtra(NotificationActionReceiver.EXTRA_THREAD, threadId).putExtra(NotificationActionReceiver.EXTRA_ADDRESS, address)
+        val pending = PendingIntent.getBroadcast(context, threadId.toInt() + 500_000, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val input = android.app.RemoteInput.Builder(NotificationActionReceiver.KEY_TEXT).setLabel(context.getString(R.string.reply)).build()
+        val action = Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_menu_send),
+            context.getString(R.string.reply), pending).addRemoteInput(input).setAllowGeneratedReplies(false)
+        if (android.os.Build.VERSION.SDK_INT >= 28) action.setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
+        return action.build()
     }
 
     /** "Mark as read" on the notification: marks the conversation read without opening the app (live sync then

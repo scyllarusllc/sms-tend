@@ -36,6 +36,7 @@ object PhoneContacts {
     fun sync(context: Context): Int {
         val settings = SyncSettings(context)
         if (settings.token.isEmpty() || !settings.uploadConsent || !allowed(context) || !Pro.isActive(context)) return 0   // Pro feature
+        if (PrivateMode.websiteSaysOn(context)) return 0   // private mode: the website cannot hold names in the clear
         val prefs = context.getSharedPreferences("contacts", Context.MODE_PRIVATE)
         val mine = try { JSONObject(prefs.getString("created", "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
         val names = try { JSONObject(prefs.getString("names", "{}") ?: "{}") } catch (e: Exception) { JSONObject() }   // name -> raw contact

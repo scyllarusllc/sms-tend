@@ -33,7 +33,8 @@ object MeNotes {
         val newest = notes.maxOf { it.createdAt }
         if (first) { prefs.edit().putLong(key, newest).apply(); return }   // a new sign-in: only what comes next
         for (n in notes.filter { it.from == "web" }.sortedBy { it.createdAt }) {
-            try { store(context, settings, n) } catch (e: Exception) { Log.w(TAG, "Could not store a note: ${e.message}") }
+            // Private mode: a note's text is encrypted by the browser (no photos in private mode).
+            try { store(context, settings, n.copy(body = PrivateMode.open(context, n.body))) } catch (e: Exception) { Log.w(TAG, "Could not store a note: ${e.message}") }
         }
         prefs.edit().putLong(key, newest).apply()
     }
@@ -60,7 +61,11 @@ object MeNotes {
         check(settings.token.isNotEmpty()) { "Sign in on the Sync tab first: notes go through your website." }
         val bytes = photo?.let { context.contentResolver.openInputStream(it)?.use { s -> s.readBytes() } }
         val type = if (bytes != null) (context.contentResolver.getType(photo) ?: "image/jpeg") else null
-        SyncClient(settings).sendNote(body, bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) }, type)
+        val keys = if (PrivateMode.websiteSaysOn(context)) PrivateMode.keys(context)
+                   ?: throw IllegalStateException("Private mode: enter your private password on the Sync tab.") else null
+        check(keys == null || bytes == null) { "Private mode: photos can't be sent to My notes yet. Send the text alone." }
+        SyncClient(settings).sendNote(if (keys != null) PrivateMode.encrypt(keys, body) else body,
+            bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) }, type)
         if (bytes == null) SmsStore.insertReceived(context, SENDER, body, System.currentTimeMillis(), System.currentTimeMillis(), -1)
         else MmsStore.insertLocal(context, MmsPdu.Message(SENDER, emptyList(), emptyList(), System.currentTimeMillis() / 1000, "", "", "",
             listOfNotNull(MmsPdu.Part(type ?: "image/jpeg", "photo", 106, bytes),

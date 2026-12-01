@@ -44,7 +44,9 @@ _PATTERNS = {code: _pattern(words) for code, (_label, _icon, words) in TOPICS.it
 
 
 def topics_for(body: str) -> list[str]:
-    """Up to two topic codes for one SMS."""
+    """Up to two topic codes for one SMS. None for private mode's ciphertext (the browser works them out)."""
+    if (body or '').startswith('e1.'):
+        return []
     text = (body or '').lower()
     return [code for code, pattern in _PATTERNS.items() if pattern.search(text)][:2]
 

@@ -153,6 +153,10 @@ async function load() {
     await topicsReady;
     const q = searchBox.value.trim();
     everyone = (await request('/api/people' + (q ? '?q=' + encodeURIComponent(q) : ''))).people;
+    if (everyone.some(p => p.key.startsWith('h1.'))) {   // private mode: open them here (unlock on Messages first)
+      if (!await PrivateMode.restore()) { notify('Private mode: unlock on the Messages page to see who is who.', true); everyone = []; }
+      else await PrivateMode.openPeople(everyone);
+    }
     render();
   } catch (error) { notify(error.message, true); }
 }

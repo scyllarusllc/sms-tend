@@ -32,6 +32,15 @@
     <ul id="outbox" class="message-list"></ul>
   </section>
 
+  <section id="private-unlock" class="panel mb-6 max-w-lg" hidden>
+    <h3><i class="fa-solid fa-lock text-indigo-500" aria-hidden="true"></i> Private mode</h3>
+    <p class="section-hint mt-1">Your messages are end-to-end encrypted: this website stores only ciphertext. Enter your private password to read them in this browser.</p>
+    <form id="private-form" class="mt-4 space-y-3">
+      <div><label for="private-password">Private password</label><input id="private-password" type="password" autocomplete="current-password" required></div>
+      <label class="flex items-center gap-2 font-normal"><input id="private-remember" type="checkbox"> Remember on this browser</label>
+      <div class="flex items-center gap-3"><button id="private-open" type="submit" class="action"><i class="fa-solid fa-lock-open" aria-hidden="true"></i>Unlock</button><span id="private-status" class="section-hint"></span></div>
+    </form>
+  </section>
   <div id="people-view" class="people-layout">
     <section class="panel min-w-0">
       <div class="panel-heading"><h3 id="list-title"><i class="fa-regular fa-comments text-indigo-500" aria-hidden="true"></i>Conversations</h3><span id="people-count" class="panel-caption"></span></div>

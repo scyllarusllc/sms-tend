@@ -4,6 +4,18 @@
 const list = document.getElementById('notes'), form = document.getElementById('note-form'), body = document.getElementById('note-body');
 const photoInput = document.getElementById('note-photo'), preview = document.getElementById('note-preview');
 let photo = null, shown = '';
+// Private mode (private.js): notes are encrypted in this browser; photos are not available in private mode yet.
+let privateOn = false;
+const privateReady = (async () => {
+  await sessionReady;
+  privateOn = (await request('/api/private')).enabled;
+  if (!privateOn) return;
+  photoInput.closest('label, .note-photo-pick, div')?.setAttribute('hidden', '');
+  if (!await PrivateMode.restore()) {
+    form.querySelectorAll('textarea, input, button').forEach(e => { e.disabled = true; });
+    notify('Private mode: unlock with your private password on the Messages page, then come back.', true);
+  }
+})();
 
 function when(ms) { return new Date(ms).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}); }
 
@@ -38,7 +50,9 @@ function bubble(n) {
 async function load() {
   try {
     await sessionReady;
+    await privateReady;
     const {notes} = await request('/api/notes');
+    if (privateOn) for (const n of notes) { n.body = await PrivateMode.openText(n.body); n.photo = null; }
     const key = notes.map(n => n.id).join(',');
     if (key === shown) return;   // nothing new: keep the scroll place
     shown = key;
@@ -74,7 +88,8 @@ form.addEventListener('submit', async event => {
   try {
     let data = null;
     if (photo) data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = fail; r.readAsDataURL(photo); });
-    await request('/api/notes', 'POST', {body: text, photo: data, photoType: photo ? photo.type : null});
+    if (privateOn && photo) throw new Error('Private mode: photos can\'t be sent to My notes yet. Send the text alone.');
+    await request('/api/notes', 'POST', {body: privateOn ? await PrivateMode.seal(text) : text, photo: data, photoType: photo ? photo.type : null});
     body.value = ''; clearPhoto();
     notify('Sent. It shows on your phone in a few seconds.');
     shown = ''; load();

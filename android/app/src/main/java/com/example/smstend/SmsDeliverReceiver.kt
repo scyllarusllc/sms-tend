@@ -25,6 +25,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
             SmsMessageData(address, body, now, "inbox", names.nameFor(address), read = false)
         }
         messages.forEach { Notifier.received(context, it) }
+        messages.forEach { AutoReply.maybeReply(context, it.address, it.body, it.name, subId) }
 
         val pending = goAsync()
         Thread {

@@ -61,6 +61,12 @@ CREATE TABLE IF NOT EXISTS blocks (
     created_at INTEGER NOT NULL,
     UNIQUE(kind, value)
 );
+CREATE TABLE IF NOT EXISTS push_subs (
+    endpoint TEXT PRIMARY KEY,               -- a browser's Web Push address (webpush.py)
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pins (
     key TEXT PRIMARY KEY,                    -- a person key (one number), pinned to the top on the website and phone
     created_at INTEGER NOT NULL
@@ -101,6 +107,7 @@ ADDITIONS: dict[str, dict[str, str]] = {
         'name': "TEXT NOT NULL DEFAULT ''",   # contact name from the phone's address book, if shared
         'read': 'INTEGER NOT NULL DEFAULT 1',  # the phone's READ flag as of the last sync (1 = read)
         'read_override': 'INTEGER',            # set here when you read it on the website; NULL = follow the phone
+        'body_tag': "TEXT NOT NULL DEFAULT ''",  # private mode: a keyed tag of the text, to store one SMS once
     },
 }
 

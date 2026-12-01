@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import api, config, notes, organize, pages
+from . import api, config, notes, organize, pages, private, webpush
 from .db import connect
 
 HERE = Path(__file__).parent
@@ -60,6 +60,8 @@ app.include_router(pages.router)
 app.include_router(api.router)
 app.include_router(notes.router)
 app.include_router(organize.router)
+app.include_router(webpush.router)
+app.include_router(private.router)
 
 
 @app.middleware('http')
@@ -121,6 +123,10 @@ def service_worker():
     body = ("self.addEventListener('install', () => self.skipWaiting());\n"
             "self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));\n"
             "self.addEventListener('fetch', () => {});\n"
+            # Web Push (webpush.py): a new SMS while no tab is open.
+            "self.addEventListener('push', e => { let n = {}; try { n = e.data.json(); } catch (_) { n = {title: 'New message'}; }\n"
+            "  e.waitUntil(self.registration.showNotification(n.title || 'New message', {body: n.body || '', tag: n.tag,\n"
+            "    icon: '/static/icons/icon-192.png', data: {url: n.url || '/messages'}})); });\n"
             "self.addEventListener('notificationclick', e => { e.notification.close(); const url = (e.notification.data || {}).url || '/messages';\n"
             "  e.waitUntil(self.clients.matchAll({type: 'window'}).then(list => { for (const c of list) { if ('focus' in c) { c.navigate(url); return c.focus(); } }\n"
             "    return self.clients.openWindow(url); })); });\n")

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tablets, foldables and wide windows (600 dp and up): Messages stays on the left, a conversation opens on the right.
+     Phones are unchanged. Loaded by MainActivity (RuleController). -->
+<resources xmlns:window="http://schemas.android.com/apk/res-auto">
+    <SplitPairRule
+        window:splitRatio="0.4"
+        window:splitMinWidthDp="600"
+        window:splitMinSmallestWidthDp="0"
+        window:splitMaxAspectRatioInPortrait="alwaysAllow"
+        window:finishPrimaryWithSecondary="never"
+        window:finishSecondaryWithPrimary="always"
+        window:clearTop="true">
+        <SplitPairFilter
+            window:primaryActivityName="com.example.smstend.MainActivity"
+            window:secondaryActivityName="com.example.smstend.ThreadActivity" />
+    </SplitPairRule>
+    <!-- Nothing open yet: a hint on the right instead of an empty half. -->
+    <SplitPlaceholderRule
+        window:placeholderActivityName="com.example.smstend.PickConversationActivity"
+        window:splitRatio="0.4"
+        window:splitMinWidthDp="600"
+        window:splitMinSmallestWidthDp="0"
+        window:splitMaxAspectRatioInPortrait="alwaysAllow"
+        window:stickyPlaceholder="false">
+        <ActivityFilter window:activityName="com.example.smstend.MainActivity" />
+    </SplitPlaceholderRule>
+</resources>

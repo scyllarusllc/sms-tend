@@ -31,6 +31,27 @@ async function checkNew() {
 setInterval(checkNew, 20000);
 checkNew();
 
+// Web Push: with notifications on, this browser also gets new SMS while no tab of the site is open.
+async function pushSubscribe() {
+  try {
+    const reg = swReady && await swReady;
+    if (!reg || !reg.pushManager) return false;
+    const {key} = await request('/api/push/key');
+    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: raw});
+    await request('/api/push/subscribe', 'POST', sub.toJSON());
+    return true;
+  } catch (_) { return false; }   // no push service (some browsers, private windows): polling while open still works
+}
+async function pushUnsubscribe() {
+  try {
+    const reg = swReady && await swReady;
+    const sub = reg && reg.pushManager && await reg.pushManager.getSubscription();
+    if (sub) { await request('/api/push/subscribe', 'DELETE', {endpoint: sub.endpoint}); await sub.unsubscribe(); }
+  } catch (_) { /* already gone */ }
+}
+if (notifyOn() && typeof sessionReady !== 'undefined') sessionReady.then(pushSubscribe);   // keep it fresh
+
 // Settings → Desktop notifications.
 const notifyButton = document.getElementById('notify-toggle');
 if (notifyButton) {
@@ -44,11 +65,11 @@ if (notifyButton) {
       : notifyOn() ? 'On in this browser.' : 'Off in this browser.';
   };
   notifyButton.addEventListener('click', async () => {
-    if (notifyOn()) { localStorage.setItem(NOTIFY_KEY, 'off'); show(); return; }
+    if (notifyOn()) { localStorage.setItem(NOTIFY_KEY, 'off'); pushUnsubscribe(); show(); return; }
     if (await Notification.requestPermission() === 'granted') {
       localStorage.setItem(NOTIFY_KEY, 'on');
       localStorage.setItem(SEEN_KEY, String(Date.now()));
-      notify('Desktop notifications are on.');
+      notify(await pushSubscribe() ? 'Notifications are on, even when this site is closed.' : 'Desktop notifications are on while the site is open.');
     }
     show();
   });

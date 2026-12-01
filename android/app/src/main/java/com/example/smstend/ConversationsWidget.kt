@@ -42,13 +42,13 @@ class ConversationsWidget : AppWidgetProvider() {
             val pins = Organize.pins(context)
             val list = if (!canRead) emptyList() else runCatching { SmsStore.conversations(context, names = true, limit = 300) }.getOrDefault(emptyList())
                 .filter { !Organize.isBlocked(context, it.address, it.last.body, it.last.type == "sent") }
-                .sortedByDescending { Organize.key(it.address) in pins }
+                .sortedByDescending { Organize.rk(context, it.address) in pins }
                 .take(ROWS.size)
             ROWS.forEachIndexed { i, row ->
                 val c = list.getOrNull(i)
                 if (c == null) { views.setViewVisibility(row, View.GONE); return@forEachIndexed }
                 views.setViewVisibility(row, View.VISIBLE)
-                views.setTextViewText(row, line(context, c, Organize.key(c.address) in pins))
+                views.setTextViewText(row, line(context, c, Organize.rk(context, c.address) in pins))
                 views.setOnClickPendingIntent(row, PendingIntent.getActivity(context, 100 + i,
                     ThreadActivity.intent(context, c.threadId, c.address).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

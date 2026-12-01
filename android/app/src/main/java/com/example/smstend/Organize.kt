@@ -36,6 +36,9 @@ object Organize {
         return digits
     }
 
+    /** The website's key for this number: its pseudonym in private mode (PrivateMode), else the person key. */
+    fun rk(context: Context, address: String) = PrivateMode.remoteKey(context, address)
+
     // ------------------------------------------------------------------ what the website says
     fun pins(context: Context): Set<String> = prefs(context).getStringSet("pins", emptySet())!!.toSet()
 
@@ -55,7 +58,7 @@ object Organize {
 
     /** Like the website: from a blocked number, or a received message containing a blocked word. */
     fun isBlocked(context: Context, address: String, body: String, sent: Boolean = false): Boolean {
-        if (key(address) in blockedNumbers(context)) return true
+        if (rk(context, address) in blockedNumbers(context)) return true
         if (sent) return false
         val text = body.lowercase()
         return blockedWords(context).any { it.isNotEmpty() && text.contains(it) }
@@ -66,8 +69,10 @@ object Organize {
     /** From the website, during SyncService's poll. Off the main thread. */
     fun pull(context: Context) {
         if (!connected(context)) return
-        val json = JSONObject(SyncClient(SyncSettings(context)).call("GET", "/api/phone/prefs"))
-        save(context, json)
+        val client = SyncClient(SyncSettings(context))
+        // Private mode on or off for this account (a phone that has no key yet must not upload plaintext).
+        runCatching { PrivateMode.setWebsiteSaysOn(context, JSONObject(client.call("GET", "/api/private")).optBoolean("enabled")) }
+        save(context, JSONObject(client.call("GET", "/api/phone/prefs")))
     }
 
     private fun strings(a: JSONArray?) = if (a == null) emptySet() else (0 until a.length()).map { a.getString(it) }.toSet()
@@ -83,14 +88,14 @@ object Organize {
         e.apply()
     }
 
-    private fun keysJson(addresses: Collection<String>) = JSONArray(addresses.map(::key).distinct())
+    private fun keysJson(context: Context, addresses: Collection<String>) = JSONArray(addresses.map { rk(context, it) }.distinct())
 
     // ------------------------------------------------------------------ changes (off the main thread)
     fun setPinned(context: Context, addresses: Collection<String>, pinned: Boolean) {
-        val keys = addresses.map(::key).toSet()
+        val keys = addresses.map { rk(context, it) }.toSet()
         if (connected(context)) {
             val out = SyncClient(SyncSettings(context)).call("POST", "/api/pins",
-                JSONObject().put("keys", keysJson(addresses)).put("pinned", pinned).toString())
+                JSONObject().put("keys", keysJson(context, addresses)).put("pinned", pinned).toString())
             save(context, JSONObject(out))
         } else {
             val now = pins(context).toMutableSet().apply { if (pinned) addAll(keys) else removeAll(keys) }
@@ -122,11 +127,11 @@ object Organize {
     fun setInFolder(context: Context, id: Long, addresses: Collection<String>, member: Boolean) {
         if (connected(context) && id > 0) {
             save(context, JSONObject(SyncClient(SyncSettings(context)).call("PUT", "/api/folders/$id/members",
-                JSONObject().put("keys", keysJson(addresses)).put("member", member).toString())))
+                JSONObject().put("keys", keysJson(context, addresses)).put("member", member).toString())))
         } else localFolders(context) { list ->
             val i = list.indexOfFirst { it.id == id }
             if (i >= 0) {
-                val keys = addresses.map(::key)
+                val keys = addresses.map { rk(context, it) }
                 list[i] = list[i].copy(keys = if (member) list[i].keys + keys else list[i].keys - keys.toSet())
             }
         }

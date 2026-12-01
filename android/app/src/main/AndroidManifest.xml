@@ -35,6 +35,16 @@
         android:theme="@style/Theme.SmsTend"
         android:usesCleartextTraffic="false">
 
+        <!-- Tablets: list and conversation side by side (res/xml/split_rules.xml). -->
+        <property
+            android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED"
+            android:value="true" />
+
+        <!-- The right half on a tablet before a conversation is chosen. -->
+        <activity
+            android:name=".PickConversationActivity"
+            android:exported="false" />
+
         <!-- The app: Messages, Sync and Phone tabs. -->
         <activity
             android:name=".MainActivity"
@@ -131,6 +141,11 @@
         <receiver
             android:name=".MmsSentReceiver"
             android:exported="false" />
+
+        <!-- Android Auto reads and answers messages through the chat-style notifications (Notifier). -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
 
         <!-- Home-screen widget: the newest conversations. -->
         <receiver
