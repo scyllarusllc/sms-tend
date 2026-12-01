@@ -1,1 +1,5 @@
-First release: a private SMS app with optional sync to your own website. Sign in with your website's email and password.
+• New: sign in with Google and read and reply to your SMS from any browser at smstend.com (SMS Tend Pro)
+• After signing in, all your SMS sync by themselves
+• Own SMS Tend website? Tap + and scan the QR code on its Settings page
+• Pick a contact for a new message, and save new contacts
+• New icon; a smaller, faster app

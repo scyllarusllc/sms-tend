@@ -1,1 +1,1 @@
-A clean, private SMS app. Read and reply from your own website too.
+Read and reply to your SMS from any browser. A private, open-source SMS app.

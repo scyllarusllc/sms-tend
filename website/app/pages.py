@@ -67,6 +67,19 @@ def privacy(request: Request, session: dict | None = Depends(current_session)):
     return render(request, 'privacy.html', 'Privacy', session)
 
 
+@router.get('/admin', response_class=HTMLResponse)
+def admin_page(request: Request, session: dict | None = Depends(current_session)):
+    """Live users and totals for the administrator (hosted mode). Others get the ordinary 404 page."""
+    from . import admin
+    if not config.HOSTED:
+        return not_found(request)
+    if not session:
+        return RedirectResponse('/login?next=/admin', status_code=303)
+    if not admin.is_admin(session):
+        return not_found(request)
+    return render(request, 'admin.html', 'Live users', session)
+
+
 @router.get('/delete-account', response_class=HTMLResponse)
 def delete_account(request: Request, session: dict | None = Depends(current_session)):
     """How to delete a smstend.com account: public, for Google Play's account deletion link."""

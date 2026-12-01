@@ -143,12 +143,36 @@ def phone_pro(body: PhoneProIn, request: Request):
         db.close()
 
 
+@router.post('/api/phone/consent')
+def phone_consent(request: Request):
+    """The app reports that this account agreed to the upload disclosure (a step of the admin page's funnel)."""
+    _hosted()
+    from . import accounts
+    user_id = accounts.device_user(request)
+    if not user_id:
+        raise HTTPException(401, 'Missing or wrong device token')
+    db = accounts.connect()
+    try:
+        accounts.milestone(db, user_id, 'consent_at')
+    finally:
+        db.close()
+    return {'ok': True}
+
+
 def _account_view(db, user_id: str) -> dict:
     from . import accounts
     row = accounts.account(db, user_id)
     return {'id': user_id, 'email': row['email'] if row else config.ADMIN_EMAIL, 'admin': user_id == accounts.ADMIN_ID,
             'pro': accounts.is_pro(db, user_id), 'proUntil': row['pro_until'] if row else 0,
             'phones': db.execute('SELECT COUNT(*) FROM devices WHERE user_id=?', (user_id,)).fetchone()[0]}
+
+
+@router.get('/api/admin/stats')
+def admin_stats(session: dict | None = Depends(current_session)):
+    """Live totals for the administrator's /admin page (hosted mode only; 404 for everyone else)."""
+    from . import admin
+    admin.require_admin(session)
+    return admin.stats()
 
 
 @router.get('/api/account')
@@ -204,7 +228,7 @@ def message_id(m: MessageIn) -> str:
 
 
 @router.post('/api/messages')
-def upload_messages(payload: list | dict = Body(...), _device: None = Depends(require_device), db=Depends(get_db)):
+def upload_messages(request: Request, payload: list | dict = Body(...), _device: None = Depends(require_device), db=Depends(get_db)):
     """Body: one message, an array of messages, or {"messages": [...]}. Plain `def`: SQLite stays on one thread."""
     items = payload if isinstance(payload, list) else payload.get('messages', [payload]) if isinstance(payload, dict) else None
     if not isinstance(items, list) or not items:
@@ -240,6 +264,13 @@ def upload_messages(payload: list | dict = Body(...), _device: None = Depends(re
                        "read_override=CASE WHEN messages.read_override=excluded.read THEN NULL ELSE messages.read_override END",
                        [(i, m.deviceId.strip() or 'unknown', m.address.strip(), m.body, m.timestamp, m.type, now, m.name.strip(),
                          1 if m.read or m.type == 'sent' else 0) for i, m in rows.items()])
+    if config.HOSTED:   # funnel: first successful sync
+        from . import accounts
+        adb = accounts.connect()
+        try:
+            accounts.milestone(adb, accounts.device_user(request), 'first_sync_at')
+        finally:
+            adb.close()
     return {'received': len(messages), 'added': len(set(rows) - known)}
 
 

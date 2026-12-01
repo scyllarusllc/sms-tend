@@ -1,36 +1,39 @@
-SMS Tend is a clean, private SMS app for Android. Use it as your default messaging app to send and receive text messages, and, if you like, read and answer the same messages from your computer on a website you run yourself.
+Read and reply to your text messages from any computer, tablet or browser. SMS Tend is a clean, private SMS app for Android that keeps your phone and the web in step, and its code is open for anyone to check.
 
-YOUR SMS APP
-• Conversations with unread counts, search and a reply box
-• New message notifications, and quick reply from the call screen
-• Unread filter, "Mark all read", and long-press to mark a conversation read or unread
-• Start a new message by typing a name or number, or by choosing a contact
-• Add a new number to your contacts straight from its conversation
+Sign in with Google, agree once to the upload, and with SMS Tend Pro your SMS appear at smstend.com within seconds. No website to set up and no password to remember: after that, everything syncs by itself.
 
-ALSO ON YOUR COMPUTER (OPTIONAL)
-Run the free SMS Tend website on your own server, then sign in from the app with the website's address, email and password:
-• Read and search your texts in any browser
-• Write a reply on the website: your phone sends it with its own SIM (Pro)
-• Messages you read, receive or send reach the website within seconds (Pro)
-• Read a conversation on the website and it is marked read on your phone (Pro)
-• Name a number on the website and it is added to your phone's contacts (Pro; contacts you already have are never changed)
+A TASTE OF THE FEATURES
+• Read, search and answer your SMS in any browser at smstend.com
+• Replies you write on the web are sent by your phone, with your own SIM and number
+• Live sync: new, sent and read messages reach the web in seconds
+• Read a conversation on the web and it is marked read on your phone too
+• Senders grouped by who they really are: a bank or service that texts from many numbers shows as one, recognised by its 【signature】 or its contact name
 • Topic icons for codes, banking, deliveries and travel, and charts of who texts you most
+• Save a sender as a contact on the web, with all its numbers, and it is added to your phone
+• A complete SMS app on the phone: unread counts, search, notifications, quick reply from the call screen, mark read or unread, "Mark all read"
+• Start a message by choosing a contact, and add new numbers to your contacts
 
 PRIVATE BY DESIGN
-SMS Tend has no server of its own: no account with us, no ads, no tracking. Before anything leaves your phone, the app shows what would be uploaded and where, and waits for you to agree. Messages go only to the website address you enter, over HTTPS.
+• Open source (GNU AGPL-3.0): what the app and the website do with your messages is public at github.com/scyllarusllc/sms-tend
+• No ads, no analytics or tracking in the app, and your messages are never sold or shared
+• Nothing leaves your phone until you have seen what is uploaded and where, and agreed
+• On smstend.com, each account has its own private database; your messages travel over HTTPS and show only after you sign in with your Google account
+• Delete your account and every message on smstend.com at any time, from the app or the website
+
+OR RUN YOUR OWN WEBSITE
+Prefer that your messages never touch our server? Install the free SMS Tend website on your own server with one command (see smstend.com), then sign in from the app with its address, or scan the QR code on its Settings page with the + button. Your messages then go only there.
 
 FREE AND PRO
-Free: the complete SMS app, "Sync all SMS" to your website, and new messages forwarded as they arrive.
-SMS Tend Pro (US$1.99 a month through Google Play, 7-day free trial, cancel any time) adds live sync of reads and sent messages, replies from the website, website reads on the phone, and names added to your contacts.
+Free: the complete SMS app, and Sync all SMS to a website of your own.
+SMS Tend Pro: US$1.99 a month through Google Play, with a 7-day free trial; cancel any time. Pro adds your SMS on smstend.com, live sync, replies from the web, web reads on the phone, and names saved on the web added to your contacts.
 
 GOOD TO KNOW
-• SMS Tend works as your default SMS app; you can switch back to your previous messaging app at any time from the Phone tab
+• SMS Tend works as your default SMS app; switch back to your previous one at any time from the Phone tab
 • A quiet notification shows while live sync runs
 • Picture and group messages (MMS) are not supported yet
-• Set up your website with one command: https://smstend.com
 
 PERMISSIONS
 • SMS (as your default SMS app): read, receive, send and store your text messages
-• Contacts (optional): show names instead of numbers, and add names you save on your website
-• Notifications (optional): new messages and the live sync notification
-• Internet: talk only to your own website
+• Contacts (optional): show names instead of numbers, and add the names you save on the web
+• Notifications (optional): new messages, and the live sync notification
+• Internet: your messages go only to smstend.com or the website you choose (plus Google sign-in and Google Play billing)

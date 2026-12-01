@@ -28,6 +28,21 @@ ADMIN_ID = 'admin'
 ACCOUNTS_PATH = config.DB_PATH.parent / 'accounts.sqlite3'
 USERS_DIR = config.DB_PATH.parent / 'users'
 PRO_RECHECK_SECONDS = 3600   # after a subscription's paid time ends, ask Google again at most this often
+ONLINE_SECONDS = 300         # "online now" on the admin page: seen within the last 5 minutes
+
+# Who was here lately, for the admin page: account id -> {'web': seconds, 'phone': seconds}. Kept in memory only (one
+# process), so it starts empty after a restart; the phones' last use is also in devices.used_at.
+_seen: dict[str, dict[str, float]] = {}
+
+
+def mark_seen(user_id: str, how: str) -> None:
+    _seen.setdefault(user_id, {})[how] = time.time()
+
+
+def online(within: int = ONLINE_SECONDS) -> dict[str, set[str]]:
+    """Accounts seen on the website and by a phone within the last `within` seconds."""
+    since = time.time() - within
+    return {how: {u for u, seen in _seen.items() if seen.get(how, 0) >= since} for how in ('web', 'phone')}
 log = logging.getLogger('sms-tend.accounts')
 
 SCHEMA = '''
@@ -58,6 +73,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 '''
 
 
+# Funnel milestones for the admin page: when an account first reached each step (seconds, 0 = not yet). Sign-in is
+# users.created_at. Only times, nothing about the messages.
+MILESTONES = ('consent_at', 'pro_at', 'first_sync_at')
+
+
+_migrated = False
+
+
 def connect() -> sqlite3.Connection:
     ACCOUNTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(ACCOUNTS_PATH, timeout=5, check_same_thread=False)
@@ -66,9 +89,28 @@ def connect() -> sqlite3.Connection:
     db.execute('PRAGMA busy_timeout=5000')
     db.execute('PRAGMA journal_mode=WAL')
     db.execute('PRAGMA foreign_keys=ON')
-    with db:
-        db.executescript(SCHEMA)
+    global _migrated
+    if not _migrated:   # once per process; two requests at once may race, so "already there" is fine
+        with db:
+            db.executescript(SCHEMA)
+        have = {r['name'] for r in db.execute('PRAGMA table_info(users)')}
+        for column in MILESTONES:
+            if column not in have:
+                try:
+                    with db:
+                        db.execute(f'ALTER TABLE users ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0')
+                except sqlite3.OperationalError as error:
+                    if 'duplicate column' not in str(error):
+                        raise
+        _migrated = True
     return db
+
+
+def milestone(db: sqlite3.Connection, user_id: str, column: str) -> None:
+    """Record the first time an account reached a funnel step (later calls change nothing)."""
+    if column in MILESTONES and user_id and user_id != ADMIN_ID:
+        with db:
+            db.execute(f'UPDATE users SET {column}=? WHERE id=? AND {column}=0', (int(time.time()), user_id))
 
 
 def _digest(token: str) -> str:
@@ -107,7 +149,7 @@ def device_user(request: Request) -> str | None:
                 if row:
                     user = row['user_id']
                     now = int(time.time())
-                    if now - row['used_at'] > 3600:
+                    if now - row['used_at'] > 300:
                         with db:
                             db.execute('UPDATE devices SET used_at=? WHERE token_hash=?', (now, _digest(token)))
             finally:
@@ -129,9 +171,11 @@ def session_user(request: Request) -> str | None:
 
 def database_of(request: Request) -> Path:
     """The database for this request: the phone's account, else the signed-in person's. 401 for nobody."""
-    user = device_user(request) or session_user(request)
+    phone = device_user(request)
+    user = phone or session_user(request)
     if not user:
         raise HTTPException(401, 'Sign in required')
+    mark_seen(user, 'phone' if phone else 'web')
     return database_path(user)
 
 
@@ -171,14 +215,13 @@ def is_pro(db: sqlite3.Connection, user_id: str) -> bool:
     row = account(db, user_id)
     if not row:
         return False
-    if row['email'].lower() in config.PRO_EMAILS:
-        return True
     now = int(time.time())
-    if row['pro_until'] > now:
-        return True
-    if row['purchase_token'] and now - row['pro_checked_at'] >= PRO_RECHECK_SECONDS:
-        return check_purchase(db, user_id, row['purchase_token']) > now
-    return False
+    pro = (row['email'].lower() in config.PRO_EMAILS or row['pro_until'] > now or
+           (bool(row['purchase_token']) and now - row['pro_checked_at'] >= PRO_RECHECK_SECONDS
+            and check_purchase(db, user_id, row['purchase_token']) > now))
+    if pro and not row['pro_at']:
+        milestone(db, user_id, 'pro_at')
+    return pro
 
 
 def check_purchase(db: sqlite3.Connection, user_id: str, purchase_token: str) -> int:

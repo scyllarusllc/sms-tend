@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-shell">
+  <section class="page-intro">
+    <div>
+      <p class="eyebrow">Administrator</p>
+      <h1>Live users</h1>
+      <p id="admin-updated" class="intro-copy" aria-live="polite">Loading…</p>
+    </div>
+    <div class="flex items-end gap-2">
+      <button id="admin-refresh" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i>Refresh</button>
+    </div>
+  </section>
+
+  <div id="admin-tiles" class="stat-tiles"></div>
+
+  <div class="dash-grid">
+    <section class="panel dash-wide">
+      <div class="panel-heading">
+        <h3><i class="fa-solid fa-filter text-indigo-500" aria-hidden="true"></i>Funnel</h3>
+        <div class="view-tabs" role="group" aria-label="Accounts counted">
+          <button type="button" data-range="month" aria-pressed="true">Last 30 days</button>
+          <button type="button" data-range="all" aria-pressed="false">All time</button>
+        </div>
+      </div>
+      <p class="panel-caption mb-3">Accounts that reached each step, and how many of the step before them got there</p>
+      <div class="chart-box"><canvas id="chart-funnel" role="img" aria-label="Accounts reaching each step: signed in, agreed to upload, started Pro, first sync done"></canvas></div>
+      <details class="chart-table"><summary>Show as table</summary><div id="table-funnel"></div></details>
+    </section>
+    <section class="panel dash-wide">
+      <div class="panel-heading"><h3><i class="fa-solid fa-user-plus text-indigo-500" aria-hidden="true"></i>New accounts</h3><span class="panel-caption">Per day, last 30 days (UTC)</span></div>
+      <div class="chart-box"><canvas id="chart-signups" role="img" aria-label="New accounts per day for the last 30 days"></canvas></div>
+      <details class="chart-table"><summary>Show as table</summary><div id="table-signups"></div></details>
+    </section>
+    <section class="panel dash-wide">
+      <div class="panel-heading"><h3><i class="fa-solid fa-clock-rotate-left text-indigo-500" aria-hidden="true"></i>Latest accounts</h3><span class="panel-caption">Emails shortened; no messages are ever shown here</span></div>
+      <div id="admin-recent"></div>
+    </section>
+  </div>
+  <p class="section-hint mt-6">Online now: seen in the last 5 minutes, on the website or by a phone syncing. Counted in memory, so it starts at zero after the server restarts. This page refreshes every 10 seconds.</p>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/vendor/chartjs/chart.umd.min.js" defer></script><script src="{{ asset('js/admin.js') }}" defer></script>{% endblock %}

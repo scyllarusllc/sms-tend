@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import api, config, pages
@@ -50,7 +50,7 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault('Content-Security-Policy', CSP)
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
-    if request.url.path.startswith(('/api/', '/dashboard', '/messages', '/contacts', '/settings', '/login')):
+    if request.url.path.startswith(('/api/', '/dashboard', '/messages', '/contacts', '/settings', '/login', '/admin')):
         response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -82,6 +82,33 @@ async def database_error(request: Request, exc: sqlite3.Error):
 @app.get('/favicon.ico', include_in_schema=False)
 def favicon():
     return RedirectResponse('/static/icons/favicon.svg', status_code=307)
+
+
+# Search engines: the public pages only. Signed-in pages need a session anyway; /api and /admin are never listed.
+PUBLIC_PAGES = ('/', '/privacy') + (('/delete-account',) if config.HOSTED else ())
+
+
+@app.get('/robots.txt', response_class=PlainTextResponse, include_in_schema=False)
+def robots():
+    return ('User-agent: *\nDisallow: /api/\nDisallow: /admin\nDisallow: /messages\nDisallow: /contacts\n'
+            'Disallow: /dashboard\nDisallow: /settings\n\n'
+            f'Sitemap: {config.ORIGIN}/sitemap.xml\n')
+
+
+@app.get('/sitemap.xml', include_in_schema=False)
+def sitemap():
+    urls = ''.join(f'<url><loc>{config.ORIGIN}{path}</loc></url>' for path in PUBLIC_PAGES)
+    return Response('<?xml version="1.0" encoding="UTF-8"?>\n'
+                    f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n',
+                    media_type='application/xml')
+
+
+@app.get('/{name}.html', response_class=PlainTextResponse, include_in_schema=False)
+def site_verification(name: str):
+    """Google Search Console ownership file (SMS_TEND_GOOGLE_SITE_VERIFICATION): no script, nothing about visitors."""
+    if f'{name}.html' not in config.SITE_VERIFICATION:
+        raise HTTPException(404, 'Not found')
+    return f'google-site-verification: {name}.html'
 
 
 @app.get('/healthz', response_class=PlainTextResponse, include_in_schema=False)

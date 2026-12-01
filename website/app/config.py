@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 KEYS = ('SMS_TEND_ORIGIN', 'SMS_TEND_ADMIN_EMAIL', 'SMS_TEND_ADMIN_PASSWORD_HASH',
         'SMS_TEND_GOOGLE_CLIENT_ID', 'SMS_TEND_GOOGLE_CLIENT_SECRET', 'SMS_TEND_DB',
         'SMS_TEND_DEVICE_TOKEN', 'SMS_TEND_GOOGLE_EMAILS', 'SMS_TEND_STATS_KEY',
-        'SMS_TEND_HOSTED', 'SMS_TEND_PRO_EMAILS', 'SMS_TEND_PLAY_SERVICE_ACCOUNT')
+        'SMS_TEND_HOSTED', 'SMS_TEND_PRO_EMAILS', 'SMS_TEND_PLAY_SERVICE_ACCOUNT', 'SMS_TEND_GOOGLE_SITE_VERIFICATION')
 
 
 def read_config(path: Path = ROOT / '.env') -> dict[str, str]:
@@ -52,5 +52,7 @@ PRO_EMAILS = frozenset(e.strip().lower() for e in CONFIG.get('SMS_TEND_PRO_EMAIL
 # Hosted: a Google Cloud service account key (JSON file) with access to the app in Play Console, to check subscriptions.
 PLAY_SERVICE_ACCOUNT = CONFIG.get('SMS_TEND_PLAY_SERVICE_ACCOUNT', '').strip()
 PLAY_PACKAGE = 'com.smstend.app'
+# Google Search Console's verification file names (googleXXXX.html), comma separated: served at the site root.
+SITE_VERIFICATION = frozenset(n.strip() for n in CONFIG.get('SMS_TEND_GOOGLE_SITE_VERIFICATION', '').split(',') if n.strip())
 PRO_PRODUCT = 'pro_monthly'
 GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and (GOOGLE_EMAILS or HOSTED))

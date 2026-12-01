@@ -83,6 +83,9 @@ class SyncClient(private val settings: SyncSettings) {
     fun reportPro(purchaseToken: String): Boolean =
         JSONObject(request("/api/phone/pro", JSONObject().put("purchaseToken", purchaseToken).toString())).optBoolean("pro")
 
+    /** smstend.com: this account agreed to the upload disclosure (counted on the administrator's funnel, nothing else). */
+    fun reportConsent() { request("/api/phone/consent", "{}") }
+
     /** Returns how many messages the server added (duplicates are ignored server-side). */
     fun upload(messages: List<SmsMessageData>): Int {
         if (messages.isEmpty() || !settings.uploadConsent) return 0   // nothing leaves the phone before the disclosure

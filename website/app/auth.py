@@ -114,6 +114,9 @@ def current_session(request: Request, db: sqlite3.Connection = Depends(get_sessi
     if wanted - row['expires_at'] >= RENEW_AFTER:
         with db:
             db.execute('UPDATE sessions SET expires_at=? WHERE token_hash=?', (wanted, _digest(token)))
+    if config.HOSTED:   # "online now" on the admin page
+        from . import accounts
+        accounts.mark_seen(row['user_id'], 'web')
     return {'email': row['email'], 'csrf_token': row['csrf_token'], 'user_id': row['user_id']}
 
 

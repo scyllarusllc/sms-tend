@@ -576,6 +576,7 @@ class MainActivity : Activity() {
                                 showPage()
                                 // Ask once now; everything then uploads by itself as soon as Pro is on (FullSync).
                                 withUploadConsent {
+                                    Thread { runCatching { SyncClient(settings).reportConsent() } }.start()
                                     if (pro || Pro.isActive(this@MainActivity)) syncAll()
                                     else syncStatus?.text = "Signed in as $email. Start SMS Tend Pro below: your messages then sync by themselves."
                                 }
