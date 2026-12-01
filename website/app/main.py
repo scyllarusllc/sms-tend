@@ -32,10 +32,26 @@ class Assets(StaticFiles):
         return response
 
 
+async def _daily_cleanup():
+    """Hosted mode: delete inactive accounts at start and then once a day (privacy policy: 180 days)."""
+    import asyncio
+    from . import accounts
+    while True:
+        try:
+            await asyncio.to_thread(accounts.delete_inactive)
+        except Exception:   # never let the cleanup take the site down
+            logging.getLogger('sms-tend.accounts').exception('Inactive account cleanup failed')
+        await asyncio.sleep(86400)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    import asyncio
     connect().close()   # Create the tables on start.
+    cleanup = asyncio.create_task(_daily_cleanup()) if config.HOSTED else None
     yield
+    if cleanup:
+        cleanup.cancel()
 
 
 app = FastAPI(title='SMS Tend', docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -82,6 +98,31 @@ async def database_error(request: Request, exc: sqlite3.Error):
 @app.get('/favicon.ico', include_in_schema=False)
 def favicon():
     return RedirectResponse('/static/icons/favicon.svg', status_code=307)
+
+
+# Installable web app (PWA): the manifest and a minimal service worker, both at the root so they cover every page.
+@app.get('/manifest.webmanifest', include_in_schema=False)
+def manifest():
+    import json
+    data = {'name': 'SMS Tend', 'short_name': 'SMS Tend', 'description': 'Read and reply to your SMS',
+            'start_url': '/messages', 'scope': '/', 'display': 'standalone', 'background_color': '#ffffff', 'theme_color': '#4f46e5',
+            'icons': [{'src': '/static/icons/icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
+                      {'src': '/static/icons/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
+                      {'src': '/static/icons/favicon.svg', 'sizes': 'any', 'type': 'image/svg+xml'}]}
+    return Response(json.dumps(data), media_type='application/manifest+json')
+
+
+@app.get('/sw.js', include_in_schema=False)
+def service_worker():
+    """No caching of pages or messages (they are private and change all the time): it only makes the site installable
+    and opens the right page when a notification is clicked."""
+    body = ("self.addEventListener('install', () => self.skipWaiting());\n"
+            "self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));\n"
+            "self.addEventListener('fetch', () => {});\n"
+            "self.addEventListener('notificationclick', e => { e.notification.close(); const url = (e.notification.data || {}).url || '/messages';\n"
+            "  e.waitUntil(self.clients.matchAll({type: 'window'}).then(list => { for (const c of list) { if ('focus' in c) { c.navigate(url); return c.focus(); } }\n"
+            "    return self.clients.openWindow(url); })); });\n")
+    return Response(body, media_type='text/javascript', headers={'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/'})
 
 
 # Search engines: the public pages only. Signed-in pages need a session anyway; /api and /admin are never listed.

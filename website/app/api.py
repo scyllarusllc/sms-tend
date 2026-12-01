@@ -275,7 +275,7 @@ def upload_messages(request: Request, payload: list | dict = Body(...), _device:
 
 
 @router.get('/api/messages')
-def list_messages(limit: int = 500, q: str = '', _reader: None = Depends(require_reader), db=Depends(get_db)):
+def list_messages(limit: int = 500, q: str = '', blocked: bool = False, _reader: None = Depends(require_reader), db=Depends(get_db)):
     limit = max(1, min(limit, 5000))
     topic, q = topic_rules.split_query(q.strip()[:100])
     where, params = '', []
@@ -286,6 +286,8 @@ def list_messages(limit: int = 500, q: str = '', _reader: None = Depends(require
                       'ORDER BY timestamp DESC' + ('' if topic else ' LIMIT ?'), (*params,) if topic else (*params, limit)).fetchall()
     if topic:   # topics come from the text, so this filter runs here (fine for a personal inbox)
         rows = [r for r in rows if topic in topic_rules.topics_for(r['body'])][:limit]
+    rules = people_mode.blocks(db)
+    rows = [r for r in rows if people_mode.is_blocked(r['address'], r['body'], r['type'], rules) == blocked]
     total = db.execute('SELECT COUNT(*) FROM messages').fetchone()[0]
     saved = people_mode.saved_names(db)
     return {'total': total, 'messages': [{
@@ -313,9 +315,13 @@ class ResultIn(BaseModel):
     deviceId: str = Field('unknown', max_length=128)
 
 
+UNDO_MS = 10_000   # a reply written on the website waits this long before a phone may take it: time to undo it
+
+
 def _outbox_row(r) -> dict:
     return {'id': r['id'], 'address': r['address'], 'body': r['body'], 'status': r['status'], 'error': r['error'],
-            'deviceId': r['device_id'], 'createdAt': r['created_at'], 'updatedAt': r['updated_at']}
+            'deviceId': r['device_id'], 'createdAt': r['created_at'], 'updatedAt': r['updated_at'],
+            'sendAt': r['created_at'] + UNDO_MS}
 
 
 @router.post('/api/outbox')
@@ -350,10 +356,12 @@ def cancel_reply(reply_id: int, _session: dict = Depends(require_csrf), db=Depen
 @router.post('/api/outbox/claim')
 def claim_replies(deviceId: str = Body('unknown', embed=True, max_length=128), _device: None = Depends(require_device),
                   db=Depends(get_db)):
-    """A phone takes every queued reply (oldest first) and must report each one to /api/outbox/{id}/result."""
+    """A phone takes every queued reply (oldest first) and must report each one to /api/outbox/{id}/result.
+    Replies younger than UNDO_MS stay behind, so the writer can still undo them."""
     now = int(time.time() * 1000)
     with db:   # One transaction: two phones polling at once never get the same reply.
-        rows = db.execute("SELECT * FROM outbox WHERE status='queued' ORDER BY id LIMIT 20").fetchall()
+        rows = db.execute("SELECT * FROM outbox WHERE status='queued' AND created_at<=? ORDER BY id LIMIT 20",
+                          (now - UNDO_MS,)).fetchall()
         db.executemany("UPDATE outbox SET status='sending',device_id=?,updated_at=? WHERE id=? AND status='queued'",
                        [(deviceId.strip() or 'unknown', now, r['id']) for r in rows])
     return {'replies': [{'id': r['id'], 'address': r['address'], 'body': r['body']} for r in rows]}
@@ -392,10 +400,47 @@ def list_topics(_reader: None = Depends(require_reader)):
 
 
 @router.get('/api/people')
-def list_people(q: str = '', unread: bool = False, _reader: None = Depends(require_reader), db=Depends(get_db)):
-    people = people_mode.list_people(db, q.strip()[:100], unread)
+def list_people(q: str = '', unread: bool = False, blocked: bool = False, _reader: None = Depends(require_reader), db=Depends(get_db)):
+    people = people_mode.list_people(db, q.strip()[:100], unread, blocked)
     unread_people = people if unread else [p for p in people if p['unread']]
     return {'people': people, 'total': len(people), 'unread': sum(p['unread'] for p in unread_people)}
+
+
+# --------------------------------------------------------------------------- blocking (numbers and keywords)
+class BlockIn(BaseModel):
+    kind: Literal['number', 'keyword']
+    value: str = Field(min_length=1, max_length=100)
+
+
+def _blocks(db) -> list[dict]:
+    return [dict(r) for r in db.execute('SELECT id,kind,value,created_at AS createdAt FROM blocks ORDER BY kind,value')]
+
+
+@router.get('/api/blocks')
+def list_blocks(_session: dict = Depends(require_user), db=Depends(get_db)):
+    return {'blocks': _blocks(db)}
+
+
+@router.post('/api/blocks')
+def add_block(body: BlockIn, _session: dict = Depends(require_csrf), db=Depends(get_db)):
+    """Block a number (stored as its person key, so +86 158… and 158… are one) or a keyword."""
+    value = body.value.strip()
+    if body.kind == 'number':
+        value = people_mode.person_key(value)
+        if not value:
+            raise HTTPException(400, 'value: enter a phone number or sender name')
+    elif len(value) < 2:
+        raise HTTPException(400, 'value: a keyword needs at least 2 characters')
+    with db:
+        db.execute('INSERT OR IGNORE INTO blocks(kind,value,created_at) VALUES (?,?,?)', (body.kind, value, int(time.time())))
+    return {'blocks': _blocks(db)}
+
+
+@router.delete('/api/blocks/{block_id}')
+def remove_block(block_id: int, _session: dict = Depends(require_csrf), db=Depends(get_db)):
+    with db:
+        db.execute('DELETE FROM blocks WHERE id=?', (block_id,))
+    return {'blocks': _blocks(db)}
 
 
 class ReadIn(BaseModel):

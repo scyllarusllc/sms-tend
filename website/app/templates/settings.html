@@ -15,6 +15,21 @@
     </div>
     <div class="flex justify-end"><button id="save-settings" type="submit" class="action"><i class="fa-solid fa-check" aria-hidden="true"></i>Save</button></div>
   </form>
+  <section class="panel mt-6" id="notifications" aria-labelledby="notifications-title">
+    <h2 id="notifications-title" class="text-lg font-semibold">Desktop notifications</h2>
+    <p class="section-hint mt-1">Show new SMS as notifications on this computer while SMS Tend is open in a tab, or installed as an app (in Chrome or Edge: the install icon in the address bar). They show the sender and the text, so turn them off on a shared computer.</p>
+    <div class="mt-3 flex items-center gap-3"><button id="notify-toggle" type="button"><i class="fa-regular fa-bell" aria-hidden="true"></i><span>Turn on</span></button><span id="notify-status" class="section-hint"></span></div>
+  </section>
+  <section class="panel mt-6" id="blocking" aria-labelledby="blocking-title">
+    <h2 id="blocking-title" class="text-lg font-semibold">Blocked</h2>
+    <p class="section-hint mt-1">Messages from a blocked number, or received messages containing a blocked word, are left out of Messages and its unread counts. See them with the <strong>Blocked</strong> filter on Messages. Your phone still receives them.</p>
+    <form id="block-form" class="mt-4 flex flex-wrap items-end gap-2">
+      <div><label for="block-kind">Block</label><select id="block-kind"><option value="keyword">a word or phrase</option><option value="number">a number or sender</option></select></div>
+      <div class="min-w-48 flex-1"><label for="block-value">Value</label><input id="block-value" type="text" maxlength="100" autocomplete="off" placeholder="e.g. 退订, loan, +1 555 0100" required></div>
+      <button type="submit" class="action"><i class="fa-solid fa-ban" aria-hidden="true"></i>Block</button>
+    </form>
+    <ul id="block-list" class="block-list mt-4"></ul>
+  </section>
   {% if hosted %}
   <section class="panel mt-6" id="account" aria-labelledby="account-title">
     <h2 id="account-title" class="text-lg font-semibold">Your account</h2>

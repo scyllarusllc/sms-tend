@@ -8,6 +8,8 @@
   <meta name="theme-color" content="#4f46e5">
   <title>{{ title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ asset('icons/favicon.svg') }}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <link rel="stylesheet" href="/static/vendor/fontawesome/css/fontawesome.min.css">
   <link rel="stylesheet" href="/static/vendor/fontawesome/css/solid.min.css">
   <link rel="stylesheet" href="/static/vendor/fontawesome/css/regular.min.css">
@@ -25,7 +27,7 @@
   {% include "_footer.html" %}
   <div id="notice" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="{{ asset('js/stimulus-app.js') }}"></script>
-  {% if signed_in %}<script src="{{ asset('js/common.js') }}" defer></script>{% endif %}
+  {% if signed_in %}<script src="{{ asset('js/common.js') }}" defer></script><script src="{{ asset('js/notify.js') }}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

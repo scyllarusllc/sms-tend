@@ -102,7 +102,7 @@ const visible = p => !onlyUnread || p.unread > 0 || p.key === personKey || linge
 
 async function loadPeople() {
   const q = search.value.trim();
-  const data = await request('/api/people' + (q ? '?q=' + encodeURIComponent(q) : ''));
+  const data = await request('/api/people?blocked=' + showBlocked + (q ? '&q=' + encodeURIComponent(q) : ''));
   people = grouped() ? groupSenders(data.people) : data.people;
   renderPeople(q, data.unread);
   if (personKey) await loadConversation();
@@ -290,6 +290,8 @@ async function loadConversation() {
     const item = el('li', undefined, 'bubble bubble-sent bubble-pending');
     const meta = el('div', undefined, 'bubble-meta');
     meta.append(statusBadge(r.status), timeEl(r.updatedAt));
+    const undo = undoButton(r);
+    if (undo) meta.append(undo);
     item.append(withLinks('p', r.body, 'bubble-body'), meta);
     if (r.error) item.append(el('p', r.error, 'message-error'));
     items.push(item);
@@ -325,7 +327,7 @@ function bubble(m, numberLabel) {
 async function loadSender() {
   let g = people.find(x => x.key === personKey);
   if (!g) {   // opened from a link before the list was grouped
-    const data = await request('/api/people');
+    const data = await request('/api/people?blocked=' + showBlocked);
     g = groupSenders(data.people).find(x => x.key === personKey);
     if (!g) { closePerson(); throw Error('This sender is not in your messages any more.'); }
   }
@@ -381,6 +383,8 @@ async function loadSender() {
     const item = el('li', undefined, 'bubble bubble-sent bubble-pending');
     const meta = el('div', undefined, 'bubble-meta');
     meta.append(statusBadge(r.status), timeEl(r.updatedAt));
+    const undo = undoButton(r);
+    if (undo) meta.append(undo);
     item.append(withLinks('p', r.body, 'bubble-body'), meta);
     if (r.error) item.append(el('p', r.error, 'message-error'));
     items.push(item);
@@ -450,7 +454,7 @@ function messageRow(m) {
 
 async function loadMessages() {
   const q = search.value.trim();
-  const data = await request('/api/messages?limit=500' + (q ? '&q=' + encodeURIComponent(q) : ''));
+  const data = await request('/api/messages?limit=500&blocked=' + showBlocked + (q ? '&q=' + encodeURIComponent(q) : ''));
   document.getElementById('messages').replaceChildren(...data.messages.map(messageRow));
   document.getElementById('empty').hidden = data.total > 0;
   document.getElementById('count').textContent = (q ? data.messages.length + ' matching · ' : '') + data.total + ' total';
@@ -484,6 +488,14 @@ tabs.messages.addEventListener('click', () => showView('messages'));
 tabs.senders.addEventListener('click', () => showView('senders'));
 document.getElementById('conversation-close').addEventListener('click', closePerson);
 
+// Blocked: only what Settings → Blocked hides from the lists.
+let showBlocked = false;
+const blockedButton = document.getElementById('filter-blocked');
+blockedButton.addEventListener('click', () => {
+  showBlocked = !showBlocked;
+  blockedButton.setAttribute('aria-pressed', String(showBlocked));
+  load();
+});
 const unreadButton = document.getElementById('filter-unread');
 unreadButton.setAttribute('aria-pressed', String(onlyUnread));
 unreadButton.addEventListener('click', () => {
@@ -543,7 +555,7 @@ replyForm.addEventListener('submit', async event => {
     await request('/api/outbox', 'POST', {address: replyAddress, body: replyBody.value});
     replyBody.value = '';
     countReply();
-    notify('Queued. Your phone will send it.');
+    notify('Sending in 10 seconds: press Undo to stop it.');
     if (view === 'messages') closeReply();
     else await loadConversation();
     loadOutbox();
@@ -554,12 +566,41 @@ replyForm.addEventListener('submit', async event => {
 // ---------------------------------------------------------------- outbox
 let outboxTimer;
 
+// Undo: a reply waits 10 s on the server (sendAt) before the phone may take it. Until then: "Undo (7 s)".
+function undoButton(r) {
+  if (r.status !== 'queued' || !r.sendAt || r.sendAt <= Date.now()) return null;
+  const b = el('button', undefined, 'message-reply danger');
+  b.type = 'button';
+  const label = el('span');
+  b.append(icon('xmark'), label);
+  const tick = () => {
+    const left = Math.ceil((r.sendAt - Date.now()) / 1000);
+    if (left <= 0) { clearInterval(timer); b.remove(); return; }
+    label.textContent = `Undo (${left} s)`;
+  };
+  const timer = setInterval(tick, 250);
+  tick();
+  b.addEventListener('click', async () => {
+    clearInterval(timer);
+    b.disabled = true;
+    try {
+      await request('/api/outbox/' + r.id, 'DELETE');
+      notify('Undone. The message was not sent.');
+      loadOutbox();
+      if (personKey) loadConversation();
+    } catch (error) { notify(error.message, true); b.disabled = false; }
+  });
+  return b;
+}
+
 function outboxRow(r) {
   const item = el('li', undefined, 'message-item');
   const meta = el('div', undefined, 'message-meta');
   meta.append(el('span', '→ ' + r.address, 'message-address'), statusBadge(r.status),
               timeEl(r.updatedAt, r.deviceId ? ' · ' + r.deviceId : ''));
-  if (r.status === 'queued') {
+  const undo = undoButton(r);
+  if (undo) meta.append(undo);
+  else if (r.status === 'queued') {
     const cancel = el('button', undefined, 'message-reply danger');
     cancel.type = 'button';
     cancel.append(icon('xmark'), 'Cancel');

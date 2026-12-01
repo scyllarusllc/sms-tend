@@ -3,3 +3,4 @@
 • Own SMS Tend website? Tap + and scan the QR code on its Settings page
 • Pick a contact for a new message, and save new contacts
 • New icon; a smaller, faster app
+• "Mark as read" right on the new message notification

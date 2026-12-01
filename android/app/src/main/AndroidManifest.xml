@@ -121,6 +121,11 @@
             android:name=".SmsSentReceiver"
             android:exported="false" />
 
+        <!-- "Mark as read" on SMS notifications. -->
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="false">

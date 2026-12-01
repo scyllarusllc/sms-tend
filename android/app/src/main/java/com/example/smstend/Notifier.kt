@@ -36,7 +36,20 @@ object Notifier {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .addAction(markReadAction(context, threadId))
             .build())
+    }
+
+    /** "Mark as read" on the notification: marks the conversation read without opening the app (live sync then
+     *  tells the website). Marked as the semantic mark-as-read action, so Android Auto and watches can use it too. */
+    private fun markReadAction(context: Context, threadId: Long): Notification.Action {
+        val intent = Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.MARK_READ)
+            .putExtra(NotificationActionReceiver.EXTRA_THREAD, threadId)
+        val pending = PendingIntent.getBroadcast(context, threadId.toInt(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val action = Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_menu_view),
+            context.getString(R.string.mark_read), pending)
+        if (android.os.Build.VERSION.SDK_INT >= 28) action.setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
+        return action.build()
     }
 
     fun cancel(context: Context, threadId: Long) =

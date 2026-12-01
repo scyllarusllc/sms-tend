@@ -86,11 +86,30 @@ def person_of(key: str, name: str, sign: str) -> dict:
     return {'id': 'key:' + key, 'name': ''}
 
 
+def blocks(db: sqlite3.Connection) -> tuple[set[str], list[str]]:
+    """Blocked numbers (person keys) and keywords (lower-cased), from Settings."""
+    numbers, keywords = set(), []
+    for r in db.execute('SELECT kind,value FROM blocks'):
+        (numbers.add(r['value']) if r['kind'] == 'number' else keywords.append(r['value'].lower()))
+    return numbers, keywords
+
+
+def is_blocked(address: str, body: str, kind: str, rules: tuple[set[str], list[str]]) -> bool:
+    """From a blocked number, or a received message with a blocked keyword. What you sent is never blocked."""
+    numbers, keywords = rules
+    if not numbers and not keywords:
+        return False
+    if person_key(address) in numbers:
+        return True
+    text = (body or '').lower()
+    return kind != 'sent' and any(k in text for k in keywords)
+
+
 def _like(q: str) -> str:
     return '%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
 
 
-def list_people(db: sqlite3.Connection, q: str = '', unread_only: bool = False) -> list[dict]:
+def list_people(db: sqlite3.Connection, q: str = '', unread_only: bool = False, blocked: bool = False) -> list[dict]:
     """Newest conversation first. With a search, a person is listed when any of their messages, their number or
     their contact name matches, and `matches` says how many messages did. `unread_only` keeps people with unread.
     `topic:money` in the search keeps people with at least one such message."""
@@ -99,7 +118,10 @@ def list_people(db: sqlite3.Connection, q: str = '', unread_only: bool = False) 
                       ("(address LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')" if q else '1') +
                       ' AS hit FROM messages ORDER BY timestamp DESC', (_like(q),) * 3 if q else ()).fetchall()
     people: dict[str, dict] = {}
+    rules = blocks(db)
     for r in rows:   # newest first
+        if is_blocked(r['address'], r['body'], r['type'], rules) != blocked:
+            continue   # the normal lists leave blocked messages out; the Blocked filter shows only them
         key = person_key(r['address'])
         p = people.get(key)
         if p is None:
@@ -151,7 +173,7 @@ def conversation(db: sqlite3.Connection, key: str) -> dict | None:
     saved = saved_names(db).get(key)
     name = saved or phone_name
     sent = sum(1 for r in rows if r['type'] == 'sent')
-    replies = [dict(r) for r in db.execute("SELECT id,address,body,status,error,updated_at FROM outbox "
+    replies = [dict(r) for r in db.execute("SELECT id,address,body,status,error,created_at,updated_at FROM outbox "
                                            "WHERE status IN ('queued','sending','failed') ORDER BY id")
                if person_key(r['address']) == key]
     return {
@@ -167,7 +189,7 @@ def conversation(db: sqlite3.Connection, key: str) -> dict | None:
                       'deviceId': r['device_id'], 'unread': bool(r['unread']),
                       'topics': topic_rules.topics_for(r['body'])} for r in rows],
         'replies': [{'id': r['id'], 'body': r['body'], 'status': r['status'], 'error': r['error'],
-                     'updatedAt': r['updated_at']} for r in replies],
+                     'updatedAt': r['updated_at'], 'sendAt': r['created_at'] + 10_000} for r in replies],
     }
 
 

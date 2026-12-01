@@ -10,12 +10,13 @@ A TASTE OF THE FEATURES
 • Senders grouped by who they really are: a bank or service that texts from many numbers shows as one, recognised by its 【signature】 or its contact name
 • Topic icons for codes, banking, deliveries and travel, and charts of who texts you most
 • Save a sender as a contact on the web, with all its numbers, and it is added to your phone
-• A complete SMS app on the phone: unread counts, search, notifications, quick reply from the call screen, mark read or unread, "Mark all read"
+• A complete SMS app on the phone: unread counts, search, notifications with "Mark as read", quick reply from the call screen, mark read or unread, "Mark all read"
 • Start a message by choosing a contact, and add new numbers to your contacts
 
 PRIVATE BY DESIGN
 • Open source (GNU AGPL-3.0): what the app and the website do with your messages is public at github.com/scyllarusllc/sms-tend
 • No ads, no analytics or tracking in the app, and your messages are never sold or shared
+• No pop-ups asking you to rate the app or to subscribe
 • Nothing leaves your phone until you have seen what is uploaded and where, and agreed
 • On smstend.com, each account has its own private database; your messages travel over HTTPS and show only after you sign in with your Google account
 • Delete your account and every message on smstend.com at any time, from the app or the website
@@ -31,6 +32,7 @@ GOOD TO KNOW
 • SMS Tend works as your default SMS app; switch back to your previous one at any time from the Phone tab
 • A quiet notification shows while live sync runs
 • Picture and group messages (MMS) are not supported yet
+• RCS chats are not supported: RCS is not open to SMS apps like this one, so a chat someone sends you over RCS does not arrive in SMS Tend
 
 PERMISSIONS
 • SMS (as your default SMS app): read, receive, send and store your text messages

@@ -36,7 +36,35 @@ _seen: dict[str, dict[str, float]] = {}
 
 
 def mark_seen(user_id: str, how: str) -> None:
-    _seen.setdefault(user_id, {})[how] = time.time()
+    now = time.time()
+    seen = _seen.setdefault(user_id, {})
+    last = max(seen.get('web', 0), seen.get('phone', 0))
+    seen[how] = now
+    if now - last > 3600 and user_id != ADMIN_ID:   # remember activity for the inactive-account cleanup, once an hour
+        db = connect()
+        try:
+            with db:
+                db.execute('UPDATE users SET active_at=? WHERE id=?', (int(now), user_id))
+        finally:
+            db.close()
+
+
+def delete_inactive(days: int | None = None) -> list[str]:
+    """Delete accounts with no phone sync and no website visit for `days` days (counted from the latest of: sign-up,
+    last activity, any phone's last use). Returns the deleted account ids."""
+    cutoff = int(time.time()) - (days or INACTIVE_DAYS) * 86400
+    db = connect()
+    try:
+        rows = db.execute("""SELECT u.id FROM users u WHERE u.id<>? AND
+            MAX(u.created_at, u.active_at, COALESCE((SELECT MAX(used_at) FROM devices d WHERE d.user_id=u.id), 0)) < ?""",
+                          (ADMIN_ID, cutoff)).fetchall()
+        for r in rows:
+            delete_account(db, r['id'])
+    finally:
+        db.close()
+    if rows:
+        log.info('Deleted %d inactive accounts', len(rows))
+    return [r['id'] for r in rows]
 
 
 def online(within: int = ONLINE_SECONDS) -> dict[str, set[str]]:
@@ -76,6 +104,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 # Funnel milestones for the admin page: when an account first reached each step (seconds, 0 = not yet). Sign-in is
 # users.created_at. Only times, nothing about the messages.
 MILESTONES = ('consent_at', 'pro_at', 'first_sync_at')
+INACTIVE_DAYS = 180   # an account with no phone sync and no sign-in for this long is deleted (privacy policy)
 
 
 _migrated = False
@@ -94,7 +123,7 @@ def connect() -> sqlite3.Connection:
         with db:
             db.executescript(SCHEMA)
         have = {r['name'] for r in db.execute('PRAGMA table_info(users)')}
-        for column in MILESTONES:
+        for column in MILESTONES + ('active_at',):   # active_at: last phone sync or website visit (seconds)
             if column not in have:
                 try:
                     with db:

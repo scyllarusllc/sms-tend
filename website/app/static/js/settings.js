@@ -28,6 +28,33 @@ async function loadPairing() {
   } catch (error) { message.textContent = error.message; }
 }
 
+// Blocked numbers and words: kept on the server, applied to the Messages lists.
+const blockList = document.getElementById('block-list');
+function renderBlocks(blocks) {
+  blockList.replaceChildren(...(blocks.length ? blocks.map(b => {
+    const li = el('li', undefined, 'block-item');
+    const remove = el('button', undefined, 'danger');
+    remove.type = 'button';
+    remove.append(icon('xmark'), 'Unblock');
+    remove.addEventListener('click', async () => {
+      try { renderBlocks((await request('/api/blocks/' + b.id, 'DELETE')).blocks); notify('Unblocked.'); }
+      catch (error) { notify(error.message, true); }
+    });
+    li.append(el('span', b.kind === 'number' ? 'Number' : 'Word', 'badge'), el('span', b.value, 'block-value'), remove);
+    return li;
+  }) : [el('li', 'Nothing blocked.', 'section-hint')]));
+}
+document.getElementById('block-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const value = document.getElementById('block-value');
+  try {
+    renderBlocks((await request('/api/blocks', 'POST', {kind: document.getElementById('block-kind').value, value: value.value})).blocks);
+    value.value = '';
+    notify('Blocked.');
+  } catch (error) { notify(error.message, true); }
+});
+sessionReady.then(() => request('/api/blocks')).then(d => renderBlocks(d.blocks)).catch(error => notify(error.message, true));
+
 // Hosted (smstend.com): your account, Pro and deleting it all. Self-hosted: the QR code that connects a phone.
 async function loadAccount() {
   try {
