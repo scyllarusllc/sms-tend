@@ -3,9 +3,31 @@
 <div class="page-shell max-w-3xl">
   <p class="eyebrow">Privacy</p>
   <h1>Privacy</h1>
+  {% if hosted %}
+  <p class="mt-2 text-slate-600">smstend.com is run by Scyllarus, LLC. Questions and requests: <a class="underline" href="mailto:hey@scyllar.us">hey@scyllar.us</a>.</p>
+  <section class="panel mt-6 space-y-3 text-slate-700">
+    <h2 class="text-lg font-semibold text-slate-900">What we store</h2>
+    <p>When you sign in with Google, we keep your Google account's email address and its account ID, to know it is you. Nothing else from your Google account.</p>
+    <p>With SMS Tend Pro, the SMS Tend Android app uploads the text messages on your phone so you can read and answer them here: the other person's number, the message text, the time, whether it was read, the contact name your phone has for that number, and your phone's model name. Replies you write here are kept until your phone has sent them. Names you save here are kept so your phone can add them to its contacts.</p>
+    <p>For Pro, we keep the Google Play purchase token of your subscription and ask Google Play until when it is paid. We never see your card or payment details.</p>
+    <h2 class="pt-2 text-lg font-semibold text-slate-900">How it is kept</h2>
+    <p>Each account has its own database file on our server (Google Cloud, Taiwan region), readable only by the SMS Tend service. Everything travels over HTTPS. Your phone holds a token for your account, never your Google password. SMS often contain one-time codes: only you, signed in with your Google account, can read yours. We do not read them, except when you ask us for help and agree.</p>
+    <h2 class="pt-2 text-lg font-semibold text-slate-900">What we never do</h2>
+    <p>No ads, no analytics on your messages, no selling or sharing with anyone. Your messages are used only to show them to you and to send the replies you write.</p>
+    <h2 class="pt-2 text-lg font-semibold text-slate-900">How long, and deleting</h2>
+    <p>We keep your data until you delete it. In Settings, <strong>Delete account and data</strong> removes your account, every message, contact and setting, and signs out your phones, at once and for good. Signing out in the app only stops uploading. See <a class="underline" href="/delete-account">Delete your account</a>. Cancelling Pro is done in Google Play; your messages stay until you delete them.</p>
+  </section>
+  <section class="panel mt-6 space-y-3 text-slate-700">
+    <h2 class="text-lg font-semibold text-slate-900">Your own server instead</h2>
+    <p>SMS Tend is open source. If you run your own SMS Tend website, your messages go only there and never reach smstend.com.</p>
+  </section>
+  <section class="panel mt-6 space-y-3 text-slate-700">
+    <h2 class="text-lg font-semibold text-slate-900">Cookies and visit counting</h2>
+  {% else %}
   <section class="panel mt-6 space-y-3 text-slate-700">
     <p>This site stores the SMS messages that your own phones upload: sender or recipient number, message text, time, and the phone's model name. They are kept in a SQLite file on the server that runs this site until you delete that file. Nothing is sent to any third party.</p>
     <p>SMS often contain one-time codes and other private information. Run this site only on a server you control, over HTTPS, with a long random device token.</p>
+  {% endif %}
     {% if stats_key %}<p>Public pages (home, sign-in, privacy) count visits with statistics.diy: the page path, the referring page, your time zone and a random visitor number kept in your browser for 90 days. No cookies, and nothing is counted if your browser asks not to be tracked (Do Not Track or Global Privacy Control). Pages you see after signing in, including your messages, are never counted.</p>{% endif %}
     <p>This site sets one session cookie when you sign in. It is HttpOnly, is not readable by scripts and is removed when you sign out. If Google sign-in is turned on, Google learns that you signed in here.</p>
   </section>

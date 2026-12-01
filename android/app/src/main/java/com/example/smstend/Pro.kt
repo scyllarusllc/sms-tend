@@ -96,7 +96,7 @@ object Pro {
             runCatching { SyncClient(settings).reportPro(purchase.purchaseToken) }
                 .onSuccess { pro ->
                     prefs.edit().putString("reported", purchase.purchaseToken).putLong("reportedAt", now).apply()
-                    if (pro) SyncService.apply(context)
+                    if (pro) { SyncService.apply(context); FullSync.runIfDue(context) }   // Pro just reached smstend.com
                 }
                 .onFailure { Log.w(TAG, "Could not report Pro to ${settings.serverUrl}", it) }
         }.start()

@@ -32,6 +32,15 @@ class SyncSettings(context: Context) {
     val hosted: Boolean
         get() = token.isNotEmpty() && googleEmail.isNotEmpty() && serverUrl == BuildConfig.HOSTED_URL
 
+    /** Which website and token the first full upload ("Sync all SMS") was done for; a new sign-in uploads everything again. */
+    var fullSyncedFor: String
+        get() = prefs.getString("fullSyncedFor", "") ?: ""
+        set(value) = prefs.edit().putString("fullSyncedFor", value).apply()
+
+    /** This connection (website and token), without keeping the token in another place. */
+    val connection: String
+        get() = serverUrl + "|" + token.hashCode()
+
     /** True once the demo website ([DEMO_URL]) accepted this token. Google Play's reviewers cannot buy subscriptions, so
      *  the public demo site unlocks Pro; a self-hosted website never does. Reset whenever the address or token changes. */
     var demoVerified: Boolean

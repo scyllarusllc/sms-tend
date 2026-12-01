@@ -145,7 +145,19 @@ class MainActivity : Activity() {
             selected != 1 -> showPage()                            // Sync keeps what you are typing
         }
         val wasPro = Pro.isActive(this)
-        Pro.refresh(this) { active -> if (active != wasPro) main.post { showPage() } }
+        Pro.refresh(this) { active -> main.post { if (active != wasPro) showPage(); autoSync() } }
+        autoSync()
+    }
+
+    /** Signed in but everything not uploaded yet (a new sign-in, or Pro just started on smstend.com): do it now,
+     *  without the Sync all SMS button. */
+    private fun autoSync() {
+        if (!FullSync.due(this)) return
+        syncStatus?.text = "Syncing all SMS…"
+        Thread {
+            val text = FullSync.run(this)
+            main.post { syncStatus?.text = text }
+        }.start()
     }
 
     override fun onPause() {
@@ -562,10 +574,11 @@ class MainActivity : Activity() {
                                 Pro.refresh(this@MainActivity)   // a subscription on this phone goes to smstend.com now
                                 ReadSyncJob.schedule(this@MainActivity); SyncService.apply(this@MainActivity)
                                 showPage()
-                                if (pro || Pro.isActive(this@MainActivity)) {
-                                    syncStatus?.text = "Signed in as $email."
-                                    withUploadConsent { syncAll() }
-                                } else syncStatus?.text = "Signed in as $email. Start SMS Tend Pro below to sync."
+                                // Ask once now; everything then uploads by itself as soon as Pro is on (FullSync).
+                                withUploadConsent {
+                                    if (pro || Pro.isActive(this@MainActivity)) syncAll()
+                                    else syncStatus?.text = "Signed in as $email. Start SMS Tend Pro below: your messages then sync by themselves."
+                                }
                             }.onFailure { e ->
                                 failed(when (e) {
                                     is java.io.IOException -> "Can't reach smstend.com (${e.javaClass.simpleName})."
@@ -662,9 +675,17 @@ class MainActivity : Activity() {
         val host = Uri.parse(settings.serverUrl).host ?: settings.serverUrl
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Send your messages to $host?")
-            .setMessage("SMS Tend uploads your text messages (sender or recipient number, message text, time, read state) " +
+            .setMessage(if (settings.hosted)
+                "SMS Tend uploads your text messages (sender or recipient number, message text, time, read state) " +
+                "and the contact names on this phone to smstend.com, run by Scyllarus, LLC, where they are stored in a private " +
+                "database for your Google account (${settings.googleEmail}) so you can read and answer them in a browser.\n\n" +
+                "They are used for nothing else: no ads, no analytics, never sold or shared. " +
+                "With Pro this phone also sends the replies you write on smstend.com.\n\n" +
+                "Stop at any time by signing out; delete everything in Settings on smstend.com."
+            else
+                "SMS Tend uploads your text messages (sender or recipient number, message text, time, read state) " +
                 "and the contact names on this phone to the website you entered, $host, so you can read and answer them there.\n\n" +
-                "Nothing is sent anywhere else: SMS Tend has no server of its own, no ads and no analytics. " +
+                "Nothing is sent anywhere else: no ads and no analytics. " +
                 "With Pro it also sends replies you write on that website from this phone.\n\n" +
                 "You can stop at any time by clearing the website address or turning off sync.")
             .setPositiveButton("Agree and upload") { _, _ ->
@@ -682,13 +703,7 @@ class MainActivity : Activity() {
         syncStatus?.text = "Syncing…"
         val wasPro = Pro.isActive(this)
         Thread {
-            val text = try {
-                val messages = SmsReader.readAll(this)
-                val added = SyncClient(settings).upload(messages)
-                "Sent ${messages.size} messages, $added new on the website."
-            } catch (e: Exception) {
-                "Sync failed: ${e.message ?: e.javaClass.simpleName}"
-            }
+            val text = FullSync.run(this)
             main.post {
                 if (Pro.isActive(this) != wasPro) { SyncService.apply(this); showPage() }
                 syncStatus?.text = text

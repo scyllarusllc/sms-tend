@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-shell max-w-3xl">
+  <p class="eyebrow">SMS Tend</p>
+  <h1>Delete your smstend.com account</h1>
+  <section class="panel mt-6 space-y-3 text-slate-700">
+    <p>You can delete your account and all your data on smstend.com yourself, at any time:</p>
+    <ol class="list-decimal space-y-1 pl-6">
+      <li><a class="underline" href="/login?next=/settings">Sign in to smstend.com</a> with the Google account you use in the SMS Tend app.</li>
+      <li>Open <strong>Settings</strong> and press <strong>Delete account and data</strong>.</li>
+    </ol>
+    <p>In the Android app, the same page opens from <strong>Sync</strong> → <strong>Delete your smstend.com account and messages</strong>.</p>
+    <p><strong>What is deleted, at once and for good:</strong> your account (email address and Google account ID), every message, contact name, reply and setting stored for it, and the tokens of your phones, which are signed out. Nothing is kept afterwards.</p>
+    <p>Your Google Play subscription is separate: cancel it in Google Play, or you will keep being charged.</p>
+    <p>Cannot sign in any more? Write to <a class="underline" href="mailto:hey@scyllar.us">hey@scyllar.us</a> from the email address of your account and we delete it within 7 days.</p>
+  </section>
+</div>
+{% endblock %}

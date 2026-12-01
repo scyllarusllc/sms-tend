@@ -67,6 +67,14 @@ def privacy(request: Request, session: dict | None = Depends(current_session)):
     return render(request, 'privacy.html', 'Privacy', session)
 
 
+@router.get('/delete-account', response_class=HTMLResponse)
+def delete_account(request: Request, session: dict | None = Depends(current_session)):
+    """How to delete a smstend.com account: public, for Google Play's account deletion link."""
+    if not config.HOSTED:
+        return not_found(request)
+    return render(request, 'delete_account.html', 'Delete your account', session)
+
+
 @router.get('/login', response_class=HTMLResponse)
 def login(request: Request, session: dict | None = Depends(current_session), next: str | None = None):
     if session:
