@@ -680,7 +680,8 @@ class MainActivity : Activity() {
             lateinit var google: TextView
             google = button("Sign in with Google", true) { signInWithGoogle(google) }
             site.add(google, 16)
-            site.add(text("Syncing to smstend.com is part of SMS Tend Pro: 7 days free, then US$1.99 a month.", 13f, false, MUTED), 10)
+            freeBadge(site)
+            site.add(text("Syncing to smstend.com is part of SMS Tend Pro: FREE for 7 days, then US$1.99 a month.", 13f, false, MUTED), 10)
             site.add(text("Use your own server  ›", 13f, true, MINT).apply {
                 setPadding(0, dp(14), 0, dp(4))
                 contentDescription = "Use your own server instead of smstend.com"
@@ -768,6 +769,7 @@ class MainActivity : Activity() {
         }
         syncStatus = text("", 13f, true, MINT).also { site.add(it, 12) }
 
+        healthCard()   // right under the website card: a failed sync must be seen first
         val pro = Pro.isActive(this)
         val live = card(content)
         val title = row()
@@ -796,7 +798,8 @@ class MainActivity : Activity() {
         site.add(text("As ${settings.googleEmail}. Read and reply at smstend.com: sign in there with the same Google account.", 13f, false, MUTED), 6)
         if (pro) site.add(button("Sync all SMS", true) { withUploadConsent { syncAll() } }, 16)
         else {
-            site.add(text("Your messages sync to smstend.com with SMS Tend Pro: 7 days free, then US$1.99 a month.", 14f, false, MUTED), 14)
+            freeBadge(site)
+            site.add(text("Your messages sync to smstend.com with SMS Tend Pro: FREE for 7 days, then US$1.99 a month.", 14f, false, MUTED), 14)
             site.add(button("Start free trial", true) { offerPro(direct = true) }, 12)
         }
         site.add(button("Sign out", false) {
@@ -972,8 +975,32 @@ class MainActivity : Activity() {
     }
 
     /** SMS Tend Pro: what it adds, the price from Google Play, and subscribe / manage. */
+    /** The offer in one glance: big FREE, smaller trial note. The price follows in the text below it. */
+    private fun freeBadge(parent: LinearLayout) {
+        parent.addView(text("FREE", 44f, true, MINT))
+        parent.addView(text("7-day trial", 14f, false, MINT))
+    }
+
+    /** A failed sync, in plain words, with the fix. Nothing shows while the last attempt worked. */
+    private fun healthCard() {
+        val (kind, detail, at) = SyncHealth.error(this) ?: return
+        val c = card(content)
+        c.addView(text("Sync is not working", 18f, true))
+        val ago = android.text.format.DateUtils.getRelativeTimeSpanString(at).toString()
+        c.add(text(when (kind) {
+            "pro" -> "smstend.com says this account does not have SMS Tend Pro, so it refuses your messages (HTTP 402). Sync is paused and checks again every 10 minutes.\n\n" +
+                "To fix it: start SMS Tend Pro below with the same Google account you signed in with, or sign in with the account that has Pro. " +
+                "If you already pay for Pro, open Manage subscription and make sure it is the same Google Play account."
+            else -> "The website could not be reached, so new messages are waiting on this phone. The app retries by itself (15 seconds, then longer). " +
+                "To fix it: check the phone's internet connection and that smstend.com opens in a browser."
+        }, 14f, false, MUTED), 8)
+        c.add(text("Last failure $ago: ${detail.lineSequence().first()}", 12f, false, MUTED), 8)
+        if (kind == "pro") c.add(button("Check again", false) { Thread { runCatching { Pro.refresh(this) }; SyncService.apply(this); main.post { showPage() } }.start() }, 12)
+    }
+
     private fun proCard(pro: Boolean) {
         val c = card(content)
+        if (!pro) freeBadge(c)
         c.addView(text(if (pro) "SMS Tend Pro is on" else "SMS Tend Pro", 18f, true))
         c.add(text("• Your SMS on smstend.com: read and reply from any browser\n" +
             "• Live sync: reads, arrivals and sends reach your website in seconds\n" +
@@ -1128,7 +1155,7 @@ class MainActivity : Activity() {
                 val start = { if (!Pro.buy(this, details)) android.widget.Toast.makeText(this, "Google Play could not start the purchase.", android.widget.Toast.LENGTH_LONG).show() }
                 if (direct) { start(); return@post }
                 android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle("Sync to smstend.com with Pro")
+                    .setTitle("FREE for 7 days")
                     .setMessage("Read and reply to your SMS from any browser, with live sync and replies sent by this phone.\n\n" +
                         (Pro.describe(details) ?: "US$1.99 a month") + ". Cancel any time in Google Play; nothing is charged if you cancel during the trial.")
                     .setPositiveButton("Start free trial") { _, _ -> start() }

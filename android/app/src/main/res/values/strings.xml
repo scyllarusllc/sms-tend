@@ -2,6 +2,7 @@
     <string name="app_name">SMS Tend</string>
     <string name="sync_channel">Live sync</string>
     <string name="sync_notification">Keeping the website up to date</string>
+    <string name="sync_notification_pro">smstend.com says this account needs SMS Tend Pro, so sync is paused</string>
     <string name="sync_notification_replies">Keeping the website up to date and sending its replies</string>
     <string name="messages_channel">Messages</string>
     <string name="mark_read">Mark as read</string>

@@ -102,6 +102,10 @@
   .account-facts dd { @apply font-medium text-slate-900; }
 
   /* One card */
+  .free-banner { @apply mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 px-6 py-8 text-center; }
+  .free-big { @apply text-7xl font-black leading-none tracking-tight text-emerald-600 sm:text-8xl; }
+  .free-small { @apply mt-2 text-lg font-medium text-emerald-800; }
+  .free-fine { @apply mx-auto mt-3 max-w-xl text-sm text-slate-600; }
   .panel { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm; }
   /* Home page screenshots */
   .screens { @apply mt-12; }

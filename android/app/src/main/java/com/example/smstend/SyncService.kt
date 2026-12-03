@@ -26,14 +26,65 @@ import android.util.Log
  * - when SMS Tend is the default SMS app, applies what you read on the website to the phone (every 15 seconds);
  * - writes names you save on the website into the address book (every 15 seconds, see PhoneContacts).
  */
+/** What the last sync attempt did, kept so the Sync tab can show a failure and how to fix it. */
+object SyncHealth {
+    private fun prefs(c: Context) = c.getSharedPreferences("synchealth", Context.MODE_PRIVATE)
+    fun ok(c: Context) = prefs(c).edit().putLong("ok", System.currentTimeMillis()).remove("error").apply()
+    fun failed(c: Context, kind: String, detail: String) =
+        prefs(c).edit().putString("error", kind).putString("detail", detail.take(300)).putLong("errorAt", System.currentTimeMillis()).apply()
+    fun lastOk(c: Context) = prefs(c).getLong("ok", 0)
+    fun error(c: Context): Triple<String, String, Long>? = prefs(c).getString("error", null)?.let {
+        Triple(it, prefs(c).getString("detail", "") ?: "", prefs(c).getLong("errorAt", 0))
+    }
+}
+
 class SyncService : Service() {
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
     private lateinit var settings: SyncSettings
     private var ticks = 0
 
-    private val upload = Runnable {
-        try { ReadSync.run(this) } catch (e: Exception) { Log.w(TAG, "Live sync failed: ${e.message}") }
+    // The website said this account has no Pro (HTTP 402): stop asking every few seconds, and say so in the notification.
+    @Volatile private var pausedUntil = 0L
+    private var retryDelay = RETRY_MIN_MILLIS
+
+    private fun paused() = System.currentTimeMillis() < pausedUntil
+
+    /** Returns true when [e] was the website refusing for lack of Pro (and pauses all calls for a while). */
+    private fun needsPro(e: Exception): Boolean {
+        if (e.message?.contains("HTTP 402") != true) return false
+        SyncHealth.failed(this, "pro", e.message.orEmpty())
+        if (!paused()) {
+            pausedUntil = System.currentTimeMillis() + PAUSE_MILLIS
+            Log.w(TAG, "smstend.com says this account has no Pro; sync paused for ${PAUSE_MILLIS / 60000} minutes")
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(needsPro = true))
+        }
+        return true
+    }
+
+    private fun resumeNotification() {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+    }
+
+    private val upload = object : Runnable {
+        override fun run() {
+            if (paused()) { handler.postDelayed(this, pausedUntil - System.currentTimeMillis() + 1000); return }
+            try {
+                ReadSync.run(this@SyncService)
+                SyncHealth.ok(this@SyncService)
+                if (pausedUntil != 0L) { pausedUntil = 0; resumeNotification() }
+                retryDelay = RETRY_MIN_MILLIS
+            } catch (e: Exception) {
+                if (needsPro(e)) { handler.postDelayed(this, PAUSE_MILLIS); return }
+                // No network, or the website is down: nothing was marked as uploaded, so try again soon (up to 5 minutes apart)
+                // instead of waiting for the next change or the 15-minute job.
+                SyncHealth.failed(this@SyncService, "network", e.message.orEmpty())
+                Log.w(TAG, "Live sync failed, retrying in ${retryDelay / 1000}s: ${e.message}")
+                handler.removeCallbacks(this)
+                handler.postDelayed(this, retryDelay)
+                retryDelay = minOf(retryDelay * 2, RETRY_MAX_MILLIS)
+            }
+        }
     }
 
     private val observer by lazy {
@@ -48,19 +99,20 @@ class SyncService : Service() {
 
     private val poll = object : Runnable {
         override fun run() {
+            if (paused()) { handler.postDelayed(this, POLL_MILLIS); return }
             if (settings.sendReplies) {
                 try {
                     SyncClient(settings).claimReplies().forEach { SmsSender.send(this@SyncService, it.address, it.body, it.id) }
                 } catch (e: Exception) {
-                    Log.w(TAG, "Checking for replies failed: ${e.message}")
+                    if (!needsPro(e)) Log.w(TAG, "Checking for replies failed: ${e.message}")
                 }
             }
             if (ticks++ % 3 == 0) {
-                try { ReadSync.applyWebReads(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Website reads failed: ${e.message}") }
-                try { MeNotes.pull(this@SyncService) } catch (e: Exception) { Log.w(TAG, "My notes failed: ${e.message}") }
-                try { Organize.pull(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Pins and folders failed: ${e.message}") }
-                try { Organize.cleanOldCodes(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Code clean-up failed: ${e.message}") }
-                try { PhoneContacts.sync(this@SyncService) } catch (e: Exception) { Log.w(TAG, "Contacts failed: ${e.message}") }
+                try { ReadSync.applyWebReads(this@SyncService) } catch (e: Exception) { if (!needsPro(e)) Log.w(TAG, "Website reads failed: ${e.message}") }
+                try { MeNotes.pull(this@SyncService) } catch (e: Exception) { if (!needsPro(e)) Log.w(TAG, "My notes failed: ${e.message}") }
+                try { Organize.pull(this@SyncService) } catch (e: Exception) { if (!needsPro(e)) Log.w(TAG, "Pins and folders failed: ${e.message}") }
+                try { Organize.cleanOldCodes(this@SyncService) } catch (e: Exception) { if (!needsPro(e)) Log.w(TAG, "Code clean-up failed: ${e.message}") }
+                try { PhoneContacts.sync(this@SyncService) } catch (e: Exception) { if (!needsPro(e)) Log.w(TAG, "Contacts failed: ${e.message}") }
             }
             handler.postDelayed(this, POLL_MILLIS)
         }
@@ -97,7 +149,7 @@ class SyncService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(needsPro: Boolean = false): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.sync_channel), NotificationManager.IMPORTANCE_LOW))
@@ -105,7 +157,7 @@ class SyncService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(if (settings.sendReplies) R.string.sync_notification_replies else R.string.sync_notification))
+            .setContentText(if (needsPro) getString(R.string.sync_notification_pro) else getString(if (settings.sendReplies) R.string.sync_notification_replies else R.string.sync_notification))
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -117,6 +169,9 @@ class SyncService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val POLL_MILLIS = 5_000L
         private const val SETTLE_MILLIS = 2_000L
+        private const val PAUSE_MILLIS = 10 * 60_000L
+        private const val RETRY_MIN_MILLIS = 15_000L
+        private const val RETRY_MAX_MILLIS = 5 * 60_000L
 
         fun wanted(context: Context): Boolean {
             val s = SyncSettings(context)
