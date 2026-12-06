@@ -54,7 +54,7 @@ class ThreadActivity : Activity() {
                 if (m.body.isNotEmpty() || m.images.isEmpty())
                     addView(text(m.body, 15f, false, if (mine) ON_MINT else TEXT))
                 setOnLongClickListener { messageMenu(m); true }   // Copy, Send to me
-                add(text(ago(m.timestamp), 11f, false, if (mine) 0xB304130C.toInt() else MUTED), 4)
+                add(text(ago(m.timestamp).toString() + (if (Locks.isLocked(this@ThreadActivity, m.providerId)) "  🔒" else ""), 11f, false, if (mine) 0xB304130C.toInt() else MUTED), 4)
             }
             return FrameLayout(this@ThreadActivity).apply {
                 setPadding(dp(16), dp(4), dp(16), dp(4))
@@ -66,7 +66,8 @@ class ThreadActivity : Activity() {
 
     /** Long-press a message: copy its text, or send it to yourself (My notes on the website, and the "Me" conversation). */
     private fun messageMenu(m: SmsMessageData) {
-        val options = arrayOf("Copy text", "Send to me", "Delete")
+        val locked = Locks.isLocked(this, m.providerId)
+        val options = arrayOf("Copy text", "Send to me", if (locked) "Unlock" else "Lock (keep from being deleted)", "Delete")
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setItems(options) { _, which ->
                 when (which) {
@@ -85,7 +86,9 @@ class ThreadActivity : Activity() {
                                 android.widget.Toast.LENGTH_LONG).show()
                         }
                     }.start()
-                    2 -> deleteWithUndo(m)
+                    2 -> { Locks.set(this, m.providerId, !locked); adapter.notifyDataSetChanged()
+                        Toast.makeText(this, if (locked) "Unlocked" else "Locked: Delete and Delete conversation keep it", Toast.LENGTH_SHORT).show() }
+                    3 -> deleteWithUndo(m)
                 }
             }
             .show()
@@ -99,6 +102,7 @@ class ThreadActivity : Activity() {
 
     /** Hide the message, offer Undo for 6 s, then delete it from the phone. Only the default SMS app may delete. */
     private fun deleteWithUndo(m: SmsMessageData) {
+        if (Locks.isLocked(this, m.providerId)) { Toast.makeText(this, "This message is locked. Unlock it first.", Toast.LENGTH_LONG).show(); return }
         if (!SmsStore.isDefault(this)) {
             Toast.makeText(this, "Only the default SMS app can delete messages. Make SMS Tend the default on the Phone tab.", Toast.LENGTH_LONG).show()
             return

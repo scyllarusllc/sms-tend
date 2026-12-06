@@ -8,6 +8,8 @@ Sign in with Google, agree once to the upload, and with SMS Tend Pro your SMS ap
 
 A TASTE OF THE FEATURES
 • Read, search and answer your SMS in any browser at smstend.com
+• Lock important messages so they cannot be deleted by accident; delete with Undo
+• Send any message to yourself as a note (My notes), and save all your texts to a backup file
 • Replies you write on the web are sent by your phone, with your own SIM and number
 • Live sync: new, sent and read messages reach the web in seconds
 • Read a conversation on the web and it is marked read on your phone too

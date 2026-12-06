@@ -169,8 +169,10 @@ object SmsStore {
         else context.contentResolver.delete(Uri.parse("content://sms/${m.providerId}"), null, null)
     } catch (e: Exception) { Log.w(TAG, "deleteMessage failed", e); 0 }
 
-    /** Deletes a whole conversation, texts and pictures. Default SMS app only. */
+    /** Deletes a whole conversation, texts and pictures, except messages you locked. Default SMS app only. */
     fun deleteThread(context: Context, threadId: Long): Int = try {
-        context.contentResolver.delete(Uri.parse("content://mms-sms/conversations/$threadId"), null, null)
+        if (Locks.all(context).isEmpty())
+            context.contentResolver.delete(Uri.parse("content://mms-sms/conversations/$threadId"), null, null)
+        else thread(context, threadId).filter { !Locks.isLocked(context, it.providerId) }.sumOf { deleteMessage(context, it) }
     } catch (e: Exception) { Log.w(TAG, "deleteThread failed", e); 0 }
 }

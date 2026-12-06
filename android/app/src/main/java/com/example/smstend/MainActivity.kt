@@ -639,7 +639,7 @@ class MainActivity : Activity() {
             "Only the default SMS app can delete. Make SMS Tend the default on the Phone tab.", android.widget.Toast.LENGTH_LONG).show(); return }
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Delete the conversation with $title?")
-            .setMessage("All its messages are deleted from this phone. You can undo for a few seconds. Copies already on smstend.com stay there.")
+            .setMessage("Its messages are deleted from this phone, except any you locked. You can undo for a few seconds. Copies already on smstend.com stay there.")
             .setPositiveButton("Delete") { _, _ ->
                 val ids = g.map { it.threadId }
                 pendingThreads += ids
@@ -1272,6 +1272,15 @@ class MainActivity : Activity() {
             }
         }
 
+        val backup = card(content)
+        backup.addView(text("Backup", 18f, true))
+        backup.add(text("Save all your text messages to one file on this phone or in your cloud drive. Picture messages are not included.", 14f, false, MUTED), 8)
+        backup.add(button("Save messages to a file", false) {
+            if (!hasSmsPermissions()) { android.widget.Toast.makeText(this, "Allow SMS permission first.", android.widget.Toast.LENGTH_LONG).show(); return@button }
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "smstend-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.json"), REQUEST_BACKUP)
+        }, 12)
+
         val p = card(content)
         p.addView(text("Permissions", 18f, true))
         permissionLine(p, "SMS", hasSmsPermissions(), "read, receive and send")
@@ -1351,6 +1360,22 @@ class MainActivity : Activity() {
             if (!phone.isNullOrBlank()) startActivity(ThreadActivity.intent(this, 0, phone))
             return
         }
+        if (requestCode == REQUEST_BACKUP && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            android.widget.Toast.makeText(this, "Saving…", android.widget.Toast.LENGTH_SHORT).show()
+            Thread {
+                val n = runCatching {
+                    val all = SmsReader.readAll(this, Int.MAX_VALUE, null, null, false)
+                    val out = org.json.JSONArray()
+                    all.forEach { m -> out.put(org.json.JSONObject().put("address", m.address).put("body", m.body)
+                        .put("timestamp", m.timestamp).put("type", m.type).put("read", m.read)) }
+                    contentResolver.openOutputStream(uri, "wt")!!.use { it.write(out.toString().toByteArray()) }
+                    all.size
+                }
+                main.post { android.widget.Toast.makeText(this, n.fold({ "Saved $it messages." }, { "Could not save: ${it.message?.take(100)}" }), android.widget.Toast.LENGTH_LONG).show() }
+            }.start()
+            return
+        }
         if (requestCode == DefaultSmsApp.REQUEST) {
             if (SmsStore.isDefault(this)) { askMissing(); SyncService.apply(this) }   // contacts and notifications, now that it is the SMS app
             showPage()
@@ -1363,6 +1388,7 @@ class MainActivity : Activity() {
         private const val PAGE = 60
         private const val REQUEST_PERMISSIONS = 1
         private const val REQUEST_CONTACT = 2
+        private const val REQUEST_BACKUP = 3
         private val REQUIRED = listOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS)
         // Asked for too, but optional: contact names (read, and write the names saved on the website) and notifications.
         private val PERMISSIONS = (REQUIRED + Manifest.permission.READ_CONTACTS + Manifest.permission.WRITE_CONTACTS +
