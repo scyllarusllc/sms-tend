@@ -169,6 +169,7 @@ class MainActivity : Activity() {
             selected == 0 && list != null -> loadConversations()   // keep the scroll position
             selected != 1 -> showPage()                            // Sync keeps what you are typing
         }
+        rcsNotice()
         val wasPro = Pro.isActive(this)
         Pro.listener = { main.post { showPage(); autoSync() } }   // a purchase finishing while this screen is open
         Pro.refresh(this) { active -> main.post { if (active != wasPro) showPage(); autoSync() } }
@@ -197,6 +198,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        undoBar.flush()
         contentResolver.unregisterContentObserver(observer)
         super.onPause()
     }
@@ -292,10 +294,10 @@ class MainActivity : Activity() {
                     }
                 }
                 val quick = SmsStore.conversations(this, names = false)
-                main.post { conversations = quick; listLoaded = true; renderConversations() }
+                main.post { conversations = quick.filter { it.threadId !in pendingThreads }; listLoaded = true; renderConversations() }
                 if (quick.any { it.name.isEmpty() }) {
                     val named = SmsStore.conversations(this, names = true)
-                    main.post { conversations = named; renderConversations() }
+                    main.post { conversations = named.filter { it.threadId !in pendingThreads }; renderConversations() }
                 }
                 ConversationsWidget.update(this)   // the home-screen widget shows the same
             } catch (e: Exception) {
@@ -602,6 +604,7 @@ class MainActivity : Activity() {
             },
             (if (pinned) "Unpin" else "Pin to top") to { organize { Organize.setPinned(this, addresses, !pinned) } },
             "Folders…" to { folderDialog(title, addresses) },
+            "Delete conversation" to { confirmDelete(title, g) },
             (if (private) "Remove from private" else "Make private") to {
                 Organize.setPrivate(this, addresses, !private)
                 if (!private) android.widget.Toast.makeText(this, "Private: no preview here or in notifications, and your screen lock to open it.", android.widget.Toast.LENGTH_LONG).show()
@@ -611,6 +614,41 @@ class MainActivity : Activity() {
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle(title)
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+
+    /** Once: SMS Tend is SMS and MMS only. Friends on RCS can seem to "send nothing" until RCS is off in the other app. */
+    private fun rcsNotice() {
+        val p = getSharedPreferences("ui", MODE_PRIVATE)
+        if (p.getBoolean("rcsNoticeSeen", false)) return
+        p.edit().putBoolean("rcsNoticeSeen", true).apply()
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("SMS and MMS only")
+            .setMessage("SMS Tend sends and receives SMS and picture messages. It does not support RCS (chat features), because Android does not let other apps use it.\n\n" +
+                "If some messages do not arrive, open your phone's other messages app, go to its settings and turn off RCS or Chat features.")
+            .setPositiveButton("Got it", null)
+            .show()
+    }
+
+    private val undoBar by lazy { UndoBar(this, 88) }
+    private val pendingThreads = mutableSetOf<Long>()   // hidden until the delete is final or undone
+
+    /** Says what goes, then hides the conversation and offers Undo for 6 s before it is deleted from this phone. */
+    private fun confirmDelete(title: String, g: List<SmsStore.Conversation>) {
+        if (!SmsStore.isDefault(this)) { android.widget.Toast.makeText(this,
+            "Only the default SMS app can delete. Make SMS Tend the default on the Phone tab.", android.widget.Toast.LENGTH_LONG).show(); return }
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Delete the conversation with $title?")
+            .setMessage("All its messages are deleted from this phone. You can undo for a few seconds. Copies already on smstend.com stay there.")
+            .setPositiveButton("Delete") { _, _ ->
+                val ids = g.map { it.threadId }
+                pendingThreads += ids
+                conversations = conversations.filter { it.threadId !in pendingThreads }; renderConversations()
+                undoBar.show("Conversation deleted", { pendingThreads -= ids.toSet(); loadConversations() }) {
+                    Thread { ids.forEach { SmsStore.deleteThread(this, it) }; main.post { pendingThreads -= ids.toSet() } }.start()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 

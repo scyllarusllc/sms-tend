@@ -7,6 +7,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.text.format.DateUtils
 import android.util.TypedValue
@@ -14,7 +16,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -151,3 +155,52 @@ internal fun Activity.fitSystemBars(root: View) {
 
 internal fun ago(ms: Long): CharSequence =
     DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+
+/**
+ * Delete with a way back: the caller hides the item at once, this bar offers Undo for a few seconds, then [show]'s
+ * onCommit really deletes it. [flush] commits straight away (the screen is leaving), so nothing is left half-deleted.
+ */
+internal class UndoBar(private val activity: Activity, private val bottomDp: Int) {
+    private val handler = Handler(Looper.getMainLooper())
+    private var bar: View? = null
+    private var onUndo: (() -> Unit)? = null
+    private var onCommit: (() -> Unit)? = null
+    private val timeout = Runnable { flush() }
+
+    fun show(message: String, undo: () -> Unit, commit: () -> Unit) {
+        flush()
+        onUndo = undo; onCommit = commit
+        val v = activity.row().apply {
+            background = activity.shape(CARD, 16, true)
+            setPadding(activity.dp(16), activity.dp(4), activity.dp(8), activity.dp(4))
+            elevation = activity.dp(8).toFloat()
+            addView(activity.text(message, 14f, false, TEXT), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(activity.text("Undo", 14f, true, MINT).apply {
+                gravity = Gravity.CENTER
+                minHeight = activity.dp(48); minWidth = activity.dp(64)
+                setOnClickListener { undone() }
+            })
+        }
+        bar = v
+        (activity.findViewById<ViewGroup>(android.R.id.content) as FrameLayout).addView(v,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+                .apply { setMargins(activity.dp(16), 0, activity.dp(16), activity.dp(bottomDp)) })
+        handler.postDelayed(timeout, 6000)
+    }
+
+    private fun undone() {
+        handler.removeCallbacks(timeout)
+        val undo = onUndo; onUndo = null; onCommit = null
+        remove()
+        undo?.invoke()
+    }
+
+    fun flush() {
+        handler.removeCallbacks(timeout)
+        val commit = onCommit; onUndo = null; onCommit = null
+        remove()
+        commit?.invoke()
+    }
+
+    private fun remove() { bar?.let { (it.parent as? ViewGroup)?.removeView(it) }; bar = null }
+}

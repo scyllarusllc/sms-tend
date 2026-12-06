@@ -1,6 +1,5 @@
-• New: sign in with Google and read and reply to your SMS from any browser at smstend.com (SMS Tend Pro)
-• After signing in, all your SMS sync by themselves
-• Own SMS Tend website? Tap + and scan the QR code on its Settings page
-• Pick a contact for a new message, and save new contacts
-• New icon; a smaller, faster app
-• "Mark as read" right on the new message notification
+Delete a message or a whole conversation, with Undo for a few seconds.
+Faster conversation list.
+Back button now steps up one screen.
+Sync problems are shown on the Sync tab, with the fix.
+A one-time note that SMS Tend does SMS and MMS, not RCS.

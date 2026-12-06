@@ -66,7 +66,7 @@ class ThreadActivity : Activity() {
 
     /** Long-press a message: copy its text, or send it to yourself (My notes on the website, and the "Me" conversation). */
     private fun messageMenu(m: SmsMessageData) {
-        val options = arrayOf("Copy text", "Send to me")
+        val options = arrayOf("Copy text", "Send to me", "Delete")
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setItems(options) { _, which ->
                 when (which) {
@@ -85,6 +85,7 @@ class ThreadActivity : Activity() {
                                 android.widget.Toast.LENGTH_LONG).show()
                         }
                     }.start()
+                    2 -> deleteWithUndo(m)
                 }
             }
             .show()
@@ -92,6 +93,22 @@ class ThreadActivity : Activity() {
 
     // MMS pictures: decoded off the main thread, scaled to about the bubble's width, kept while the screen is open.
     private val pictures = HashMap<Long, android.graphics.Bitmap?>()
+
+    private val undoBar by lazy { UndoBar(this, 84) }
+    private val pendingDelete = mutableSetOf<Long>()   // hidden here until the delete is final or undone
+
+    /** Hide the message, offer Undo for 6 s, then delete it from the phone. Only the default SMS app may delete. */
+    private fun deleteWithUndo(m: SmsMessageData) {
+        if (!SmsStore.isDefault(this)) {
+            Toast.makeText(this, "Only the default SMS app can delete messages. Make SMS Tend the default on the Phone tab.", Toast.LENGTH_LONG).show()
+            return
+        }
+        pendingDelete += m.providerId
+        items = items.filter { it.providerId != m.providerId }; adapter.notifyDataSetChanged()
+        undoBar.show("Message deleted", { pendingDelete -= m.providerId; load() }) {
+            Thread { SmsStore.deleteMessage(this, m); main.post { pendingDelete -= m.providerId } }.start()
+        }
+    }
 
     private fun picture(partId: Long, m: SmsMessageData): View {
         val uri = android.net.Uri.parse("content://mms/part/$partId")
@@ -314,6 +331,7 @@ class ThreadActivity : Activity() {
     }
 
     override fun onPause() {
+        undoBar.flush()
         contentResolver.unregisterContentObserver(observer)
         super.onPause()
     }
@@ -325,7 +343,7 @@ class ThreadActivity : Activity() {
             // Reading it here reads it: on the phone (when default) and, through live sync, on the website.
             if (SmsStore.markThreadRead(this, thread) > 0) Notifier.cancel(this, thread)
             val loaded = try { SmsStore.thread(this, thread) } catch (e: Exception) { emptyList() }
-            main.post { items = loaded; adapter.notifyDataSetChanged() }
+            main.post { items = loaded.filter { it.providerId !in pendingDelete }; adapter.notifyDataSetChanged() }
         }.start()
     }
 

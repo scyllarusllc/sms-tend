@@ -162,4 +162,15 @@ object SmsStore {
         val mms = with(SmsReader) { MmsStore.read(context, threadId, 500).map { it.toMessage(context, true) } }
         return (sms + mms).sortedBy { it.timestamp }
     }
+
+    /** Deletes one message (an SMS, or a picture message when its id is negative). Default SMS app only. */
+    fun deleteMessage(context: Context, m: SmsMessageData): Int = try {
+        if (m.isMms) context.contentResolver.delete(Uri.parse("content://mms/${-m.providerId}"), null, null)
+        else context.contentResolver.delete(Uri.parse("content://sms/${m.providerId}"), null, null)
+    } catch (e: Exception) { Log.w(TAG, "deleteMessage failed", e); 0 }
+
+    /** Deletes a whole conversation, texts and pictures. Default SMS app only. */
+    fun deleteThread(context: Context, threadId: Long): Int = try {
+        context.contentResolver.delete(Uri.parse("content://mms-sms/conversations/$threadId"), null, null)
+    } catch (e: Exception) { Log.w(TAG, "deleteThread failed", e); 0 }
 }
