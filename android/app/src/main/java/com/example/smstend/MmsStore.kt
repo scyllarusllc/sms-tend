@@ -202,16 +202,43 @@ object MmsStore {
         val selection = "${Telephony.Mms.MESSAGE_BOX} IN (1,2,4,5)" + (threadId?.let { " AND ${Telephony.Mms.THREAD_ID}=$it" } ?: "")
         try {
             resolver.query(Telephony.Mms.CONTENT_URI, arrayOf(Telephony.Mms._ID, Telephony.Mms.THREAD_ID, Telephony.Mms.DATE,
-                Telephony.Mms.MESSAGE_BOX, Telephony.Mms.READ), selection, null, "${Telephony.Mms.DATE} DESC")?.use { c ->
+                Telephony.Mms.MESSAGE_BOX, Telephony.Mms.READ, Telephony.Mms.MESSAGE_TYPE), selection, null, "${Telephony.Mms.DATE} DESC")?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
                     val id = c.getLong(0); val inbox = c.getInt(3) == 1
-                    val (body, images) = parts(context, id)
+                    var (body, images) = parts(context, id)
+                    if (body.isEmpty() && images.isEmpty()) body = unreadable(context, id, c.getInt(5))
                     val text = when (c.getInt(3)) { 4 -> "Sending… $body".trim(); 5 -> "⚠ Not sent. $body".trim(); else -> body }
                     out += Mms(id, c.getLong(1), address(context, id, inbox), c.getLong(2) * 1000, inbox, c.getInt(4) != 0, text, images)
                 }
             }
         } catch (e: Exception) { Log.w(TAG, "Could not read MMS: ${e.message}") }
         return out
+    }
+
+    /** A picture message with no text or picture we can show: say what it is instead of an empty bubble. */
+    private fun unreadable(context: Context, id: Long, messageType: Int): String {
+        val kinds = linkedSetOf<String>()
+        context.contentResolver.query(Uri.parse("content://mms/part"), arrayOf(Telephony.Mms.Part.CONTENT_TYPE, Telephony.Mms.Part.TEXT),
+            "${Telephony.Mms.Part.MSG_ID}=?", arrayOf(id.toString()), null)?.use { c ->
+            while (c.moveToNext()) {
+                val type = c.getString(0).orEmpty()
+                when {
+                    type.startsWith("text/html") -> c.getString(1)?.replace(Regex("<[^>]*>"), " ")?.replace(Regex("\\s+"), " ")?.trim()
+                        ?.takeIf { it.isNotEmpty() }?.let { return it }
+                    type.startsWith("video/") -> kinds += "video"
+                    type.startsWith("audio/") -> kinds += "audio"
+                    type.startsWith("text/x-vcard") || type.startsWith("text/vcard") -> kinds += "contact card"
+                    type.startsWith("application/smil") || type.isEmpty() -> {}
+                    else -> kinds += "attachment"
+                }
+            }
+        }
+        Log.i(TAG, "MMS $id has nothing to show (m_type $messageType, parts: ${kinds.joinToString()})")
+        return when {
+            kinds.isNotEmpty() -> "📎 Picture message with a ${kinds.joinToString(" and ")} (not shown in SMS Tend)"
+            messageType == 130 -> "📎 Picture message waiting to download (turn on mobile data)"
+            else -> "📎 Picture message with no content on this phone"
+        }
     }
 
     private fun parts(context: Context, id: Long): Pair<String, List<Long>> {
