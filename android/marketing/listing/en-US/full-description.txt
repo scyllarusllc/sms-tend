@@ -8,6 +8,7 @@ Sign in with Google, agree once to the upload, and with SMS Tend Pro your SMS ap
 
 A TASTE OF THE FEATURES
 • Read, search and answer your SMS in any browser at smstend.com
+• Recently deleted: texts you delete are kept 30 days and can be restored
 • Lock important messages so they cannot be deleted by accident; delete with Undo
 • Send any message to yourself as a note (My notes), and save all your texts to a backup file
 • Replies you write on the web are sent by your phone, with your own SIM and number

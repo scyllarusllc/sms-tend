@@ -1,8 +1,7 @@
-• Lock important messages: Delete and Delete conversation keep them
-• Backup: save all text messages to one file (Phone tab)
-• Private mode (Pro): your messages are encrypted on this phone, so only your browser can read them
-Delete a message or a whole conversation, with Undo for a few seconds.
-Faster conversation list.
-Back button now steps up one screen.
-Sync problems are shown on the Sync tab, with the fix.
-A one-time note that SMS Tend does SMS and MMS, not RCS.
+• Recently deleted: deleted texts are kept 30 days and can be restored (Phone tab)
+• Delete a message or conversation with Undo; lock important messages to keep them
+• Backup: save all texts to one file (Phone tab)
+• Private mode (Pro): encrypted on your phone, readable only in your browser
+• Faster conversation list; Back steps up one screen
+• Sync problems show on the Sync tab, with the fix
+• New: a note that SMS Tend does SMS and MMS, not RCS
