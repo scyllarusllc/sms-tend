@@ -88,6 +88,16 @@ class MainActivity : Activity() {
         SyncService.apply(this)
     }
 
+    /** Back steps out one level at a time: another tab -> Messages; a search, folder or Blocked filter -> the full list; then leave. */
+    @Deprecated("Back button and gesture")
+    override fun onBackPressed() {
+        when {
+            selected != 0 -> { selected = 0; showPage() }
+            query.isNotEmpty() || showBlocked || folderFilter != 0L -> { query = ""; showBlocked = false; folderFilter = 0L; shown = PAGE; showPage() }
+            else -> super.onBackPressed()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleConnectLink(intent)
@@ -262,6 +272,7 @@ class MainActivity : Activity() {
 
     private var loading = false
     private var again = false
+    private var listLoaded = false
 
     /** One load at a time; changes during a load cause one more. Shows the list at once, then again with names. */
     private fun loadConversations() {
@@ -271,11 +282,17 @@ class MainActivity : Activity() {
         Thread {
             try {
                 if (viewMode == "messages") {
-                    val all = SmsReader.readAll(this, limit = 500)
-                    main.post { recent = all; renderConversations() }
+                    // Show the messages at once without names (an address-book lookup per number is what took seconds),
+                    // then again with the names.
+                    val quickAll = SmsReader.readAll(this, limit = 500, names = false)
+                    main.post { recent = quickAll; renderConversations() }
+                    if (quickAll.any { it.name.isEmpty() }) {
+                        val named = SmsReader.readAll(this, limit = 500)
+                        main.post { recent = named; renderConversations() }
+                    }
                 }
                 val quick = SmsStore.conversations(this, names = false)
-                main.post { conversations = quick; renderConversations() }
+                main.post { conversations = quick; listLoaded = true; renderConversations() }
                 if (quick.any { it.name.isEmpty() }) {
                     val named = SmsStore.conversations(this, names = true)
                     main.post { conversations = named; renderConversations() }
@@ -389,6 +406,7 @@ class MainActivity : Activity() {
             showBlocked -> "Nothing blocked."
             folder != null -> "Nothing in ${folder.name} yet. Long-press a conversation to add it."
             onlyUnread -> "Nothing unread."
+            !listLoaded -> "Loading…"   // not "No messages yet" while the first read is still running
             else -> "No messages yet."
         }, 14f, false, MUTED), 16)
     }

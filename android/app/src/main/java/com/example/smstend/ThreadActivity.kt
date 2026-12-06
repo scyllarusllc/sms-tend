@@ -123,13 +123,23 @@ class ThreadActivity : Activity() {
         override fun onChange(selfChange: Boolean) = load()
     }
 
+    /** Back goes up to the conversation list. Opened from a notification or the widget there is no list under this screen,
+     *  so open it instead of leaving the app. */
+    private fun goBack() {
+        if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+    }
+
+    @Deprecated("Back button and gesture")
+    override fun onBackPressed() = goBack()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val back = text("‹", 30f, false, TEXT).apply {
             gravity = Gravity.CENTER
             contentDescription = "Back"
             background = shape(CARD, 99, true)
-            setOnClickListener { finish() }
+            setOnClickListener { goBack() }
         }
         title = text("", 20f, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         number = text("", 12f, false, MUTED)

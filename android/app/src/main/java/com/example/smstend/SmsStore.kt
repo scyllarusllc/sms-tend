@@ -105,7 +105,47 @@ object SmsStore {
     data class Conversation(val threadId: Long, val address: String, val name: String, val last: SmsMessageData, val unread: Int)
 
     /** With `names = false` it is quick (no address book); call again with names to fill them in. */
-    fun conversations(context: Context, names: Boolean = true, limit: Int = 3000): List<Conversation> {
+    fun conversations(context: Context, names: Boolean = true, limit: Int = 3000): List<Conversation> =
+        runCatching { fastConversations(context, names) }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: slowConversations(context, names, limit)
+
+    /** The phone's own thread list: one row per conversation with its last text, instead of reading thousands of
+     *  messages and grouping them (4 seconds on a phone with 1,000 messages; this takes a fraction of that). */
+    private fun fastConversations(context: Context, names: Boolean): List<Conversation> {
+        val cr = context.contentResolver
+        val addresses = HashMap<Long, String>()
+        cr.query(Uri.parse("content://mms-sms/canonical-addresses"), arrayOf("_id", "address"), null, null, null)?.use { c ->
+            while (c.moveToNext()) addresses[c.getLong(0)] = c.getString(1).orEmpty()
+        }
+        val unread = HashMap<Long, Int>()
+        cr.query(Telephony.Sms.Inbox.CONTENT_URI, arrayOf(Telephony.Sms.THREAD_ID), "${Telephony.Sms.READ}=0", null, null)?.use { c ->
+            while (c.moveToNext()) unread.merge(c.getLong(0), 1, Int::plus)
+        }
+        // Whether each thread's newest message was sent or received: two small columns, newest first.
+        val lastType = HashMap<Long, String>()
+        cr.query(Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms.THREAD_ID, Telephony.Sms.TYPE), null, null, "${Telephony.Sms.DATE} DESC LIMIT 1500")?.use { c ->
+            while (c.moveToNext()) lastType.getOrPut(c.getLong(0)) { if (c.getInt(1) == Telephony.Sms.MESSAGE_TYPE_SENT) "sent" else "inbox" }
+        }
+        val contacts = ContactNames(context)
+        val result = mutableListOf<Conversation>()
+        cr.query(Uri.parse("content://mms-sms/conversations?simple=true"), null, null, null, "date DESC")?.use { c ->
+            val iId = c.getColumnIndexOrThrow("_id"); val iDate = c.getColumnIndexOrThrow("date")
+            val iIds = c.getColumnIndexOrThrow("recipient_ids"); val iSnippet = c.getColumnIndexOrThrow("snippet")
+            while (c.moveToNext()) {
+                val thread = c.getLong(iId)
+                val address = c.getString(iIds).orEmpty().trim().split(' ').firstNotNullOfOrNull { addresses[it.toLongOrNull()] }
+                    ?.takeIf { it.isNotEmpty() } ?: continue
+                val name = if (names) contacts.nameFor(address) else contacts.cached(address).orEmpty()
+                val count = unread[thread] ?: 0
+                val last = SmsMessageData(address, c.getString(iSnippet).orEmpty(), c.getLong(iDate), lastType[thread] ?: "inbox",
+                    name, count == 0, threadId = thread)
+                result += Conversation(thread, address, name, last, count)
+            }
+        }
+        return result
+    }
+
+    private fun slowConversations(context: Context, names: Boolean, limit: Int): List<Conversation> {
         val byThread = linkedMapOf<Long, MutableList<SmsMessageData>>()
         SmsReader.readAll(context, limit, names = false).forEach { byThread.getOrPut(it.threadId) { mutableListOf() } += it }
         val contacts = ContactNames(context)
