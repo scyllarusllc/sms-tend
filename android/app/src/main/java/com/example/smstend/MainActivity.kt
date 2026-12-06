@@ -617,6 +617,42 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Recently deleted: tap a text to put it back or remove it for good; "Empty" removes them all. */
+    private fun trashDialog() {
+        val items = Trash.all(this)
+        if (items.isEmpty()) { showPage(); return }
+        val shown = items.take(100)
+        val labels = shown.map { e -> "${e.address}  ·  ${android.text.format.DateFormat.format("MMM d, HH:mm", e.timestamp)}\n${e.body.take(70)}" }.toTypedArray()
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Recently deleted (${items.size})")
+            .setItems(labels) { _, i ->
+                val e = shown[i]
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(e.address).setMessage(e.body.take(400))
+                    .setPositiveButton("Restore") { _, _ ->
+                        if (!SmsStore.isDefault(this)) notDefault()
+                        else Thread {
+                            val ok = SmsStore.restore(this, e)
+                            if (ok) Trash.remove(this, listOf(e))
+                            main.post { android.widget.Toast.makeText(this, if (ok) "Restored" else "Could not restore it", android.widget.Toast.LENGTH_SHORT).show(); showPage(); loadConversations() }
+                        }.start()
+                    }
+                    .setNegativeButton("Delete for good") { _, _ -> Thread { Trash.remove(this, listOf(e)); main.post { showPage() } }.start() }
+                    .setNeutralButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .setNegativeButton("Empty") { _, _ ->
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("Empty recently deleted?")
+                    .setMessage(if (items.size == 1) "This text is removed for good. It cannot be restored." else "${items.size} texts are removed for good. They cannot be restored.")
+                    .setPositiveButton("Empty") { _, _ -> Thread { Trash.empty(this); main.post { showPage() } }.start() }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
     /** Once: SMS Tend is SMS and MMS only. Friends on RCS can seem to "send nothing" until RCS is off in the other app. */
     private fun rcsNotice() {
         val p = getSharedPreferences("ui", MODE_PRIVATE)
@@ -639,7 +675,7 @@ class MainActivity : Activity() {
             "Only the default SMS app can delete. Make SMS Tend the default on the Phone tab.", android.widget.Toast.LENGTH_LONG).show(); return }
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Delete the conversation with $title?")
-            .setMessage("Its messages are deleted from this phone, except any you locked. You can undo for a few seconds. Copies already on smstend.com stay there.")
+            .setMessage("Its messages are deleted from this phone, except any you locked. Undo for a few seconds, or restore the texts for ${Trash.DAYS} days in Phone > Recently deleted. Copies already on smstend.com stay there.")
             .setPositiveButton("Delete") { _, _ ->
                 val ids = g.map { it.threadId }
                 pendingThreads += ids
@@ -1271,6 +1307,13 @@ class MainActivity : Activity() {
                 }.start()
             }
         }
+
+        val trash = card(content)
+        val trashed = Trash.count(this)
+        trash.addView(text("Recently deleted", 18f, true))
+        trash.add(text(if (trashed == 0) "Texts you delete are kept here for ${Trash.DAYS} days, so a mistake is never final. Nothing deleted yet."
+            else "$trashed deleted ${if (trashed == 1) "text" else "texts"}, kept ${Trash.DAYS} days. Picture messages are not kept.", 14f, false, MUTED), 8)
+        if (trashed > 0) trash.add(button("Open recently deleted", false) { trashDialog() }, 12)
 
         val backup = card(content)
         backup.addView(text("Backup", 18f, true))

@@ -163,16 +163,31 @@ object SmsStore {
         return (sms + mms).sortedBy { it.timestamp }
     }
 
-    /** Deletes one message (an SMS, or a picture message when its id is negative). Default SMS app only. */
+    /** Deletes one message (an SMS, or a picture message when its id is negative). A text is first copied to [Trash]. Default SMS app only. */
     fun deleteMessage(context: Context, m: SmsMessageData): Int = try {
+        Trash.add(context, listOf(m))
         if (m.isMms) context.contentResolver.delete(Uri.parse("content://mms/${-m.providerId}"), null, null)
         else context.contentResolver.delete(Uri.parse("content://sms/${m.providerId}"), null, null)
     } catch (e: Exception) { Log.w(TAG, "deleteMessage failed", e); 0 }
 
-    /** Deletes a whole conversation, texts and pictures, except messages you locked. Default SMS app only. */
+    /** Deletes a whole conversation, texts and pictures, except messages you locked. Texts are first copied to [Trash]. Default SMS app only. */
     fun deleteThread(context: Context, threadId: Long): Int = try {
-        if (Locks.all(context).isEmpty())
+        val locks = Locks.all(context)
+        if (locks.isEmpty()) {
+            Trash.add(context, thread(context, threadId))
             context.contentResolver.delete(Uri.parse("content://mms-sms/conversations/$threadId"), null, null)
-        else thread(context, threadId).filter { !Locks.isLocked(context, it.providerId) }.sumOf { deleteMessage(context, it) }
+        } else thread(context, threadId).filter { !Locks.isLocked(context, it.providerId) }.sumOf { deleteMessage(context, it) }
     } catch (e: Exception) { Log.w(TAG, "deleteThread failed", e); 0 }
+
+    /** Puts a deleted text back where it was (same time, same side of the conversation), already read. Default SMS app only. */
+    fun restore(context: Context, e: Trash.Entry): Boolean {
+        val uri = if (e.type == "sent") Telephony.Sms.Sent.CONTENT_URI else Telephony.Sms.Inbox.CONTENT_URI
+        return insert(context, uri, ContentValues().apply {
+            put(Telephony.Sms.ADDRESS, e.address)
+            put(Telephony.Sms.BODY, e.body)
+            put(Telephony.Sms.DATE, e.timestamp)
+            put(Telephony.Sms.READ, 1)
+            put(Telephony.Sms.SEEN, 1)
+        }) != null
+    }
 }
