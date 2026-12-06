@@ -124,6 +124,7 @@ internal fun Context.input(hint: String, value: String = "", type: Int = InputTy
         setPadding(dp(14), dp(10), dp(14), dp(10))
         background = shape(FIELD, 14, true)
         inputType = type
+        typeface = Typeface.DEFAULT   // a password type switches the field to monospace; keep it like the others
     }
 
 /** A label above an input, linked for screen readers. */
