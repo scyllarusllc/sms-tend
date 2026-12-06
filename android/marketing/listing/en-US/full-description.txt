@@ -23,6 +23,7 @@ PRIVATE BY DESIGN
 • No pop-ups asking you to rate the app or to subscribe
 • Nothing leaves your phone until you have seen what is uploaded and where, and agreed
 • On smstend.com, each account has its own private database; your messages travel over HTTPS and show only after you sign in with your Google account
+• Private mode (Pro): end-to-end encryption with a password only you know, so even smstend.com cannot read your messages
 • Delete your account and every message on smstend.com at any time, from the app or the website
 
 OR RUN YOUR OWN WEBSITE

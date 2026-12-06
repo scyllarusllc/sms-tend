@@ -1,3 +1,4 @@
+• Private mode (Pro): your messages are encrypted on this phone, so only your browser can read them
 Delete a message or a whole conversation, with Undo for a few seconds.
 Faster conversation list.
 Back button now steps up one screen.
