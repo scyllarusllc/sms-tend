@@ -53,7 +53,7 @@ class ThreadActivity : Activity() {
                 m.images.forEach { addView(picture(it, m), android.widget.LinearLayout.LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }) }
                 if (m.body.isNotEmpty() || m.images.isEmpty())
                     addView(text(m.body, 15f, false, if (mine) ON_MINT else TEXT)
-                        .also { Links.apply(this@ThreadActivity, it, m.body, if (mine) 0xFF1D4ED8.toInt() else 0xFF60A5FA.toInt()) { messageMenu(m) } })
+                        .also { Links.apply(this@ThreadActivity, it, m.body, m.timestamp, if (mine) 0xFF1D4ED8.toInt() else 0xFF60A5FA.toInt()) { messageMenu(m) } })
                 setOnLongClickListener { messageMenu(m); true }   // Copy, Send to me
                 add(text(ago(m.timestamp).toString() + (if (Locks.isLocked(this@ThreadActivity, m.providerId)) "  🔒" else ""), 11f, false, if (mine) 0xB304130C.toInt() else MUTED), 4)
             }

@@ -20,8 +20,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // CalVer, like the publish-android convention: YYYY.M.D and YYMMDDxx (xx = release of the day).
-        versionCode = 26120104
-        versionName = "2026.12.2"
+        versionCode = 26120105
+        versionName = "2026.12.3"
         buildConfigField("String", "PRO_PRODUCT_ID", "\"pro_monthly\"")
         // smstend.com: the hosted website for Pro (Sign in with Google). The web OAuth client is the ID tokens' audience.
         buildConfigField("String", "HOSTED_URL", "\"https://smstend.com\"")

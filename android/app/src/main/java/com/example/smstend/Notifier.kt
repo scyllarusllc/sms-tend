@@ -45,10 +45,20 @@ object Notifier {
             val me = android.app.Person.Builder().setName(context.getString(R.string.you)).build()
             builder.setStyle(Notification.MessagingStyle(me).addMessage(m.body, m.timestamp, sender))
                 .setContentTitle(m.name.ifEmpty { m.address }).setContentText(m.body)
-                .addAction(replyAction(context, threadId, m.address))
+            Finds.code(m.body)?.let { builder.addAction(copyCodeAction(context, threadId, it.value)) }   // first: the usual need
+            builder.addAction(replyAction(context, threadId, m.address))
                 .addAction(markReadAction(context, threadId))
         }
         manager.notify(notificationId(threadId), builder.build())
+    }
+
+    /** "Copy 123456" on a verification code's notification. */
+    private fun copyCodeAction(context: Context, threadId: Long, code: String): Notification.Action {
+        val intent = Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.COPY_CODE)
+            .putExtra(NotificationActionReceiver.EXTRA_THREAD, threadId).putExtra(NotificationActionReceiver.EXTRA_CODE, code)
+        val pending = PendingIntent.getBroadcast(context, threadId.toInt() + 700_000, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_menu_save),
+            "Copy $code", pending).build()
     }
 
     /** "Reply" on the notification: type (or, in the car, say) an answer; it is sent with the conversation's SIM. */

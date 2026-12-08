@@ -2,10 +2,12 @@ Answer your texts from your computer, without picking up your phone. Try it free
 
 No ads. We never sell your data. SMS Tend handles SMS and MMS only (not RCS); if some messages do not arrive, turn off RCS/Chat features in your other messages app.
 
-Read and reply to your text messages from any computer, tablet or browser. SMS Tend is a clean, private SMS app for Android that keeps your phone and the web in step, and its code is open for anyone to check.
+Read and reply to your text messages from any computer, tablet or browser. SMS Tend is a private Android SMS app that keeps your phone and the web in step.
 
 A TASTE OF THE FEATURES
 • Read, search and answer your SMS in any browser at smstend.com
+• Copy a verification code with one tap, even from the notification
+• See a link's real domain before opening it; call numbers, add dates to your calendar
 • Recently deleted: texts you delete are kept 30 days and can be restored
 • Lock important messages so they cannot be deleted by accident; delete with Undo
 • Send any message to yourself as a note (My notes), and save all your texts to a backup file
@@ -13,10 +15,9 @@ A TASTE OF THE FEATURES
 • Live sync: new, sent and read messages reach the web in seconds
 • Read a conversation on the web and it is marked read on your phone too
 • Senders grouped by who they really are: a bank or service that texts from many numbers shows as one, recognised by its 【signature】 or its contact name
-• Topic icons for codes, banking, deliveries and travel, and charts of who texts you most
+• Topic icons and charts of who texts you most
 • Save a sender as a contact on the web, with all its numbers, and it is added to your phone
 • A complete SMS app on the phone: unread counts, search, notifications with "Mark as read", quick reply from the call screen, mark read or unread, "Mark all read"
-• Start a message by choosing a contact, and add new numbers to your contacts
 
 PRIVATE BY DESIGN
 • Open source (GNU AGPL-3.0): what the app and the website do with your messages is public at github.com/scyllarusllc/sms-tend

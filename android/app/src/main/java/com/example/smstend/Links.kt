@@ -6,9 +6,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
 import android.text.style.UnderlineSpan
@@ -17,52 +19,29 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * Links, phone numbers and email addresses in SMS text. Tapping one never acts at once: it shows the full value
- * with its options, because links and numbers in SMS can be scams. The same rule as linkify in the website's common.js: http(s):// links and
- * the scheme-less short links common in SMS ("dwz.cn/TkiHkFNj"); a link stops at spaces and non-ASCII text.
+ * Codes, links, phone numbers, emails, tracking numbers and dates in SMS text (found by Finds). A code is copied
+ * on tap; everything else shows its full value and options first, because links and numbers in SMS can be scams.
  */
 object Links {
-    private const val TLDS = "com|cn|net|org|io|co|me|cc|top|xyz|info|app|dev|gov|edu|us|uk|hk|tw|jp|kr|sg|ly|gl|gd|so|vip|shop|site|link|club|tv|ai|im|la|ws|in|de|fr|ca|au|ru|biz|mobi|tk|ml|ga|cf|online|store|tech|fun|wang|ink|ren|xin|tel|pro|asia"
-    private val LINK = Regex(
-        "(https?://[\\x21-\\x7e]+)|(?<![@A-Za-z0-9_.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:$TLDS)(?::\\d{2,5})?(?:/[\\x21-\\x7e]*)?)(?![A-Za-z0-9_.-]*[a-z0-9])",
-        RegexOption.IGNORE_CASE)
-
-    private val EMAIL = Regex("[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}")
-
-    // Only shapes that are clearly phone numbers, so amounts, dates and codes stay text: +international, Chinese
-    // mobiles, landlines with area code, 400/800 and 95xxx service lines, and North American 3-3-4.
-    private val PHONE = Regex("(?<![A-Za-z0-9.,/_-])(?:\\+\\d[\\d -]{6,16}\\d|1[3-9]\\d{9}|0\\d{2,3}-\\d{7,8}|[48]00-?\\d{3}-?\\d{4}|95\\d{3}|(?:\\+1[ -]?)?(?:\\(\\d{3}\\) ?|\\d{3}-)\\d{3}-\\d{4})(?![A-Za-z0-9_/-]|[.,]\\d| ?元)")
-
-    private class Found(val start: Int, val end: Int, val open: () -> Unit)
-
-    private fun find(activity: Activity, body: String): List<Found> {
-        val found = mutableListOf<Found>()
-        fun add(start: Int, end: Int, open: () -> Unit) {
-            if (found.none { start < it.end && it.start < end }) found += Found(start, end, open)
-        }
-        for (match in EMAIL.findAll(body)) add(match.range.first, match.range.last + 1) { emailMenu(activity, match.value) }
-        for (match in LINK.findAll(body)) {
-            var url = match.value
-            // Sentence punctuation after a link is not part of it; ")" stays only when it closes a "(" inside.
-            while (url.isNotEmpty() && (url.last() in ".,;:!?'\"]}>" || (url.last() == ')' && url.count { it == '(' } < url.count { it == ')' })))
-                url = url.dropLast(1)
-            if (url.isEmpty()) continue
-            val full = if (match.groups[1] != null) url else "http://$url"
-            add(match.range.first, match.range.first + url.length) { linkMenu(activity, full) }
-        }
-        for (match in PHONE.findAll(body)) add(match.range.first, match.range.last + 1) { phoneMenu(activity, match.value) }
-        return found
-    }
-
-    /** Make the links in [view]'s text tappable. [onLongPress] keeps the message menu working over the text. */
-    fun apply(activity: Activity, view: TextView, body: String, color: Int, onLongPress: () -> Unit) {
-        val found = find(activity, body)
+    /** Make what Finds sees in [view]'s text tappable. [onLongPress] keeps the message menu working over the text. */
+    fun apply(activity: Activity, view: TextView, body: String, sentAt: Long, color: Int, onLongPress: () -> Unit) {
+        val found = Finds.all(body, sentAt)
         if (found.isEmpty()) return
         val text = SpannableString(body)
         var held = false   // a long press must not also count as a tap on the link
         for (item in found) {
             text.setSpan(object : ClickableSpan() {
-                override fun onClick(widget: View) { if (!held) item.open() }
+                override fun onClick(widget: View) {
+                    if (held) return
+                    when (item.kind) {
+                        Finds.Kind.CODE -> codeMenu(activity, item.value)
+                        Finds.Kind.EMAIL -> emailMenu(activity, item.value)
+                        Finds.Kind.LINK -> linkMenu(activity, item.value)
+                        Finds.Kind.PHONE -> phoneMenu(activity, item.value, item.extension)
+                        Finds.Kind.TRACKING -> trackingMenu(activity, item.value)
+                        Finds.Kind.DATE -> dateMenu(activity, item, body)
+                    }
+                }
             }, item.start, item.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.setSpan(UnderlineSpan(), item.start, item.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -73,28 +52,65 @@ object Links {
         view.setOnLongClickListener { held = true; onLongPress(); true }
     }
 
-    private fun linkMenu(activity: Activity, url: String) = menu(activity, url,
+    /** For list previews and search results: links in blue, not tappable (the whole card opens the conversation). */
+    fun tint(body: String): CharSequence {
+        val links = Finds.all(body, 0).filter { it.kind == Finds.Kind.LINK }
+        if (links.isEmpty()) return body
+        return SpannableString(body).apply {
+            links.forEach { setSpan(ForegroundColorSpan(0xFF60A5FA.toInt()), it.start, it.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        }
+    }
+
+    private fun linkMenu(activity: Activity, url: String) = menu(activity, Finds.domain(url),
+        "$url\n\nLinks in SMS can be scams. Check the address before you sign in or pay.",
         "Open link" to { start(activity, Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
         "Copy link" to { copy(activity, url) },
         "Share" to { start(activity, Intent.createChooser(
             Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "Share link")) })
 
-    private fun phoneMenu(activity: Activity, number: String) = menu(activity, number,
+    private fun phoneMenu(activity: Activity, number: String, extension: String) = menu(activity,
+        if (extension.isEmpty()) number else "$number ext. $extension", "",
         // ACTION_DIAL only fills the dialer: the user presses call. No phone permission needed.
-        "Call" to { start(activity, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))) },
+        "Call" to { start(activity, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", if (extension.isEmpty()) number else "$number,,$extension", null))) },
         "Send message" to { start(activity, Intent(activity, ThreadActivity::class.java)
             .setAction(Intent.ACTION_SENDTO).setData(Uri.fromParts("smsto", number.filter { it.isDigit() || it == '+' }, null))) },
         "Add to contacts" to { start(activity, Intent(Intent.ACTION_INSERT_OR_EDIT).setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
             .putExtra(ContactsContract.Intents.Insert.PHONE, number)) },
         "Copy number" to { copy(activity, number) })
 
-    private fun emailMenu(activity: Activity, email: String) = menu(activity, email,
+    private fun codeMenu(activity: Activity, code: String) = copy(activity, code)   // one tap: a code is only ever copied
+
+    private fun trackingMenu(activity: Activity, number: String) = menu(activity, number, "",
+        "Copy tracking number" to { copy(activity, number) })
+
+    private fun dateMenu(activity: Activity, item: Finds.Item, body: String) = menu(activity, item.value, "",
+        "Add to calendar" to {
+            val title = Regex("【(.{1,20}?)】").find(body)?.groupValues?.get(1) ?: body.take(40)
+            start(activity, Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.Events.TITLE, title)
+                .putExtra(CalendarContract.Events.DESCRIPTION, body)
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, item.time)
+                .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, item.allDay))
+        },
+        "Copy date" to { copy(activity, item.value) })
+
+    private fun emailMenu(activity: Activity, email: String) = menu(activity, email, "",
         "Send email" to { start(activity, Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", email, null))) },
         "Copy address" to { copy(activity, email) })
 
-    private fun menu(activity: Activity, title: String, vararg options: Pair<String, () -> Unit>) {
+    private fun menu(activity: Activity, title: String, note: String, vararg options: Pair<String, () -> Unit>) {
+        val head = TextView(activity).apply {
+            val shown = if (title.length > 120) title.take(120) + "…" else title
+            text = SpannableString(if (note.isEmpty()) shown else "$shown\n$note").apply {
+                setSpan(android.text.style.RelativeSizeSpan(1.3f), 0, shown.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            val pad = (24 * activity.resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad / 3)
+        }
         AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle(if (title.length > 120) title.take(120) + "…" else title)
+            .setCustomTitle(head)
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
             .show()
     }

@@ -13,7 +13,7 @@ Kotlin Android app that reads SMS and uploads them to the website. Its only libr
 The UI follows ADB Ease (`~/github/adb-ease`): midnight surfaces (`#0A0F1D`, cards `#161E31` with a thin `#24324F`
 line), a mint accent (`#34D399`), large headers, 24dp rounded cards, 48dp touch targets and a bottom pill navigation
 with a light haptic tick. Everything is built in code from the helpers in `Ui.kt`; the theme is
-`res/values/theme.xml` and the icon `res/drawable/ic_launcher.xml`.
+`res/values/theme.xml` and the adaptive icon `res/mipmap-anydpi-v26/ic_launcher.xml`.
 
 - **Messages**: your conversations on this phone (unread bold with a mint count), search, *New message to …* when you
   type a number. Tap one for the conversation: bubbles (received on a card, sent in mint) and a reply box.
@@ -21,6 +21,10 @@ with a light haptic tick. Everything is built in code from the helpers in `Ui.kt
     you have just read stays a second, fades, then its card closes. *Mark all read* (after a confirmation) and a long
     press on a conversation (*Mark as read* / *Mark as unread*, which marks its newest received SMS) change the phone's
     READ flags; live sync then updates the website. Changing read state needs SMS Tend to be the default SMS app.
+  - **In the text** (`Finds.kt` finds, `Links.kt` acts; `./gradlew :app:testDebugUnitTest` checks the rules):
+    verification codes copy on tap, and their notification has *Copy 123456*; links show the domain, the full address
+    and a scam warning before *Open* / *Copy* / *Share*; phone numbers (with 转 / ext.) *Call* / *Send message* /
+    *Add to contacts*; dates *Add to calendar*; tracking numbers and email addresses. Lists tint links blue.
 - **Sync**: website URL and token, *Sync all SMS*, the *Live sync* and *Send website replies* switches.
 - **Phone**: default SMS app (make default / switch back), permissions, the device name the website sees.
 

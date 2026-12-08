@@ -1,7 +1,6 @@
-• Recently deleted: deleted texts are kept 30 days and can be restored (Phone tab)
-• Delete a message or conversation with Undo; lock important messages to keep them
-• Backup: save all texts to one file (Phone tab)
-• Private mode (Pro): encrypted on your phone, readable only in your browser
-• Faster conversation list; Back steps up one screen
-• Sync problems show on the Sync tab, with the fix
-• New: a note that SMS Tend does SMS and MMS, not RCS
+• Copy a verification code with one tap, also from the notification
+• Tap links to check the domain first; call numbers, add dates to your calendar
+• Recently deleted: texts are kept 30 days and can be restored
+• Delete with Undo, lock important messages, back up to a file
+• Private mode (Pro): readable only in your browser
+• Faster list; Back steps up one screen; sync problems are explained

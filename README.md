@@ -22,6 +22,12 @@ On a phone:
 |---|---|---|
 | ![Dashboard](website/marketing/screenshots/mobile-3-dashboard.png) | ![Messages](website/marketing/screenshots/mobile-4-messages.png) | ![Conversation](website/marketing/screenshots/mobile-5-conversation.png) |
 
+## In a message
+
+The Android app underlines what you can act on. A verification code copies with one tap (and from its notification).
+A link shows its domain and full address before you open, copy or share it. Phone numbers (with extensions) can be
+called, texted or saved; dates go to your calendar; tracking numbers and email addresses copy.
+
 ## How it works
 
 ```

@@ -472,7 +472,7 @@ class MainActivity : Activity() {
             addView(top)
             add(text(if (g.size == 1) first.address else "${g.size} numbers", 12f, false, MUTED), 2)
             add(text(preview(first), 13f, false, if (unread > 0) TEXT else MUTED)
-                .apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
+                .apply { text = Links.tint(preview(first).toString()); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
             setOnLongClickListener { it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); organizeMenu(name, g); true }
             contentDescription = "$name, ${g.size} numbers" + if (unread > 0) ", $unread unread" else ""
             setOnClickListener {   // one sender, several numbers: choose which conversation to open
@@ -502,7 +502,7 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 top.addView(text(ago(m.timestamp), 12f, false, MUTED), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
                 addView(top)
-                add(text(m.webBody, 14f, false, if (m.read) MUTED else TEXT).apply { maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
+                add(text(m.webBody, 14f, false, if (m.read) MUTED else TEXT).apply { text = Links.tint(m.webBody); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
                 setOnClickListener { startActivity(ThreadActivity.intent(this@MainActivity, m.threadId, m.address)) }
             }, 10)
         }
@@ -552,7 +552,7 @@ class MainActivity : Activity() {
             addView(top)
             if (c.name.isNotEmpty() && c.name.filter(Char::isDigit) != c.address.filter(Char::isDigit)) add(text(c.address, 12f, false, MUTED), 2)
             add(text(preview(c), 13f, false, if (unread) TEXT else MUTED)
-                .apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
+                .apply { text = Links.tint(preview(c).toString()); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, 4)
             contentDescription = (c.name.ifEmpty { c.address }) + if (unread) ", ${c.unread} unread" else ""
             setOnClickListener {
                 lastOpened = c.threadId
