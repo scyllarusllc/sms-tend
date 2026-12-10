@@ -1315,6 +1315,13 @@ class MainActivity : Activity() {
             else "$trashed deleted ${if (trashed == 1) "text" else "texts"}, kept ${Trash.DAYS} days. Picture messages are not kept.", 14f, false, MUTED), 8)
         if (trashed > 0) trash.add(button("Open recently deleted", false) { trashDialog() }, 12)
 
+        val zone = card(content)
+        zone.addView(text("Time zone", 18f, true))
+        zone.add(text("Message times use this phone's time zone: ${java.util.TimeZone.getDefault().id}. The website has its own time zone setting under Settings.", 14f, false, MUTED), 8)
+        zone.add(button("Open date & time settings", false) {
+            runCatching { startActivity(Intent(Settings.ACTION_DATE_SETTINGS)) }
+        }, 12)
+
         val backup = card(content)
         backup.addView(text("Backup", 18f, true))
         backup.add(text("Save all your text messages to one file on this phone or in your cloud drive. Picture messages are not included.", 14f, false, MUTED), 8)

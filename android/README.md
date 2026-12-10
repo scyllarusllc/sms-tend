@@ -72,8 +72,8 @@ Or open the `android` folder in Android Studio.
    to the phone's SMS store. What you read or mark unread on the website is applied to the phone within about 15
    seconds. The Messages tab is its inbox; the conversation screen (`ThreadActivity`) also opens for `sms:` links.
    Opening a conversation marks it read.
-   - **Picture and group messages (MMS) are not supported**: you get a notification saying one arrived, but SMS Tend
-     cannot download or show it. To read it, switch back.
+   - **Picture and group messages (MMS)** are downloaded, stored, shown and pictures can be sent (`MmsStore.kt`). They
+     need mobile data and the carrier's MMS settings; sending on a real SIM is not yet verified with every carrier.
    - **Switch back**: Phone tab → *Switch back…* opens Android's default apps settings; choose your usual messaging app
      (for example Google Messages). Messages SMS Tend stored stay in the phone's SMS store, so that app shows them.
 
@@ -100,7 +100,7 @@ adb emu sms send 5550100 "hello from the emulator"
 - `ReadSync.kt` – uploads what changed (reads, new and sent messages); applies website reads to the phone
 - `SyncService.kt` – live sync and website replies; `ReadSyncJob.kt` – 15-minute fallback; `BootReceiver.kt`
 - `SmsSender.kt` – sends an SMS, stores it, reports website replies (`/api/outbox/claim`, `/api/outbox/{id}/result`)
-- `SmsDeliverReceiver.kt` – default SMS app: stores, notifies and forwards (`SMS_DELIVER`); `MmsReceiver` (not supported)
+- `SmsDeliverReceiver.kt` – default SMS app: stores, notifies and forwards (`SMS_DELIVER`); `MmsReceiver` / `MmsStore.kt` (picture and group messages)
 - `HeadlessSmsSendService.kt` – "respond via message" from the call screen; `Notifier.kt` – notifications
 - `ContactNames.kt` – contact name for a number (only with `READ_CONTACTS`; falls back to matching the last digits, since
   Android's lookup misses short numbers written two ways, e.g. `10086910` and `+8610086910`)

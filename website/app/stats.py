@@ -6,6 +6,7 @@ import sqlite3
 import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from . import people as people_mode
 from . import topics as topic_rules
@@ -13,9 +14,9 @@ from . import topics as topic_rules
 DAYS = 30
 
 
-def summary(db: sqlite3.Connection, tz_offset_minutes: int = 0) -> dict:
+def summary(db: sqlite3.Connection, tz_offset_minutes: int = 0, zone: str = '') -> dict:
     """`tz_offset_minutes` is the browser's Date.getTimezoneOffset(), so days and hours are the reader's own."""
-    tz = timezone(timedelta(minutes=-max(-840, min(840, tz_offset_minutes))))
+    tz = ZoneInfo(zone) if zone else timezone(timedelta(minutes=-max(-840, min(840, tz_offset_minutes))))
     now = datetime.now(tz)
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
     first_day = today - timedelta(days=DAYS - 1)

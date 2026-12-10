@@ -135,7 +135,8 @@ async function load() {
   button.disabled = true;
   try {
     await sessionReady;
-    render(await request('/api/stats?tz=' + new Date().getTimezoneOffset()));
+    const settings = await request('/api/settings').then(d => d.settings, () => ({}));   // readers without a user session keep the device zone
+    render(await request('/api/stats?tz=' + new Date().getTimezoneOffset() + '&zone=' + encodeURIComponent(settings.timezone || '')));
   } catch (error) { notify(error.message, true); }
   finally { button.disabled = false; }
 }

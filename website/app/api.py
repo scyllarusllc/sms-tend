@@ -20,6 +20,7 @@ from urllib.request import Request as HttpRequest, urlopen
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -411,10 +412,14 @@ def reply_result(reply_id: int, body: ResultIn, _device: None = Depends(require_
 
 # --------------------------------------------------------------------------- people (one entry per person)
 @router.get('/api/stats')
-def get_stats(tz: int = 0, _reader: None = Depends(require_reader), db=Depends(get_db)):
+def get_stats(tz: int = 0, zone: str = '', _reader: None = Depends(require_reader), db=Depends(get_db)):
     """Dashboard: totals, last 30 days, hours, weekdays, topics, sender kinds, devices, top people, replies.
     `tz` is the browser's getTimezoneOffset() in minutes."""
-    return stats_mode.summary(db, tz)
+    try:
+        zone = _time_zone(zone)   # the saved time zone name wins over the browser's offset
+    except ValueError:
+        zone = ''
+    return stats_mode.summary(db, tz, zone)
 
 
 @router.get('/api/topics')
@@ -603,8 +608,22 @@ def _messages_view(value):
     return value
 
 
+def _time_zone(value):
+    """'' means "this device's time zone"; otherwise an IANA name such as Asia/Shanghai."""
+    if value in ('', None):
+        return ''
+    if not isinstance(value, str) or len(value) > 64:
+        raise ValueError('Must be a time zone name such as Asia/Shanghai')
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise ValueError('Unknown time zone') from None
+    return value
+
+
 SETTINGS = {'display_name': ('', _short_text),
-            'messages_view': ('senders', _messages_view)}   # Messages page: senders (People, the default), conversations or messages.
+            'messages_view': ('senders', _messages_view),
+            'timezone': ('', _time_zone)}   # Messages page: senders (People, the default), conversations or messages.
 
 
 def stored_settings(db) -> dict:

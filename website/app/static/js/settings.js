@@ -5,7 +5,24 @@ async function load() {
   await sessionReady;
   const {settings} = await request('/api/settings');
   for (const [key, value] of Object.entries(settings)) if (form.elements[key]) form.elements[key].value = value;
+  zoneInput.value = settings.timezone || '';
 }
+
+// Time zone: empty follows the browsing device; the button is the shortcut that fills in this device's zone.
+const zoneForm = document.getElementById('timezone-form'), zoneInput = document.getElementById('timezone-input');
+const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+document.getElementById('timezone-device-name').textContent = deviceZone || 'unknown';
+document.getElementById('timezone-device').disabled = !deviceZone;
+document.getElementById('timezone-list').replaceChildren(...(Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []).map(z => { const o = document.createElement('option'); o.value = z; return o; }));
+async function saveZone(value) {
+  try {
+    const {settings} = await request('/api/settings', 'PATCH', {timezone: value});
+    zoneInput.value = settings.timezone;
+    notify(settings.timezone ? 'Time zone saved: ' + settings.timezone : 'Time zone follows this device.');
+  } catch (error) { notify(error.message, true); }
+}
+document.getElementById('timezone-device').addEventListener('click', () => { zoneInput.value = deviceZone; saveZone(deviceZone); });
+zoneForm.addEventListener('submit', event => { event.preventDefault(); saveZone(zoneInput.value.trim()); });
 
 form.addEventListener('submit', async event => {
   event.preventDefault();

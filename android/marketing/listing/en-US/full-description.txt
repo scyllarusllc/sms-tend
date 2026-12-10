@@ -38,7 +38,7 @@ SMS Tend Pro: US$1.99 a month through Google Play, with a 7-day free trial; canc
 GOOD TO KNOW
 • SMS Tend works as your default SMS app; switch back to your previous one at any time from the Phone tab
 • A quiet notification shows while live sync runs
-• Picture and group messages (MMS) are not supported yet
+• Picture messages (MMS) need mobile data; some carriers may not deliver or send them
 • RCS chats are not supported: RCS is not open to SMS apps like this one, so a chat someone sends you over RCS does not arrive in SMS Tend
 
 PERMISSIONS

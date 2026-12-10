@@ -118,7 +118,35 @@ function avatar(person) {
   return box;
 }
 
-const sessionReady = request('/api/session').then(session => { csrfToken = session.csrf_token; });
+// The time zone chosen in Settings ('' = this device). Loaded with the session, so pages that await sessionReady can use it.
+let siteZone = '';
+const sessionReady = request('/api/session').then(async session => {
+  csrfToken = session.csrf_token;
+  try { siteZone = (await request('/api/settings')).settings.timezone || ''; } catch (_) { /* keep the device zone */ }
+});
+const zoneOpts = (options = {}) => siteZone ? {...options, timeZone: siteZone} : options;
+const fmtDateTime = (ms, options) => new Date(ms).toLocaleString(undefined, zoneOpts(options));
+const fmtDate = (ms, options) => new Date(ms).toLocaleDateString(undefined, zoneOpts(options));
+// Wall-clock parts of an instant in the site zone (the device zone when none is set).
+function zoneParts(ms) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', zoneOpts({hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric'})).formatToParts(new Date(ms)).map(p => [p.type, Number(p.value)]));
+  return parts;
+}
+// The instant at which the site zone's wall clock reads y-m-d h:mi (one DST re-check is enough).
+function zoneEpoch(y, m, d, h = 0, mi = 0) {
+  const wall = Date.UTC(y, m - 1, d, h, mi);
+  const offsetAt = ms => { const p = zoneParts(ms); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000; };
+  let guess = wall - offsetAt(wall);
+  guess = wall - offsetAt(guess);
+  return guess;
+}
+function zoneStartOfDay(ms) { const p = zoneParts(ms); return zoneEpoch(p.year, p.month, p.day); }
+// Value of an <input type="datetime-local"> ("2026-12-09T14:30"), read in the site zone.
+function zoneInputEpoch(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  return m ? zoneEpoch(+m[1], +m[2], +m[3], +m[4], +m[5]) : new Date(value).getTime();
+}
 
 document.getElementById('logout')?.addEventListener('click', async () => {
   try { await sessionReady; await request('/api/auth/logout', 'POST', {}); location.assign('/login'); }

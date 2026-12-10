@@ -94,7 +94,7 @@ function ago(ms) {
 function timeEl(ms, extra = '') {   // "x ago" in the text, the exact time in the tooltip.
   const node = el('time', ago(ms), 'message-time');
   node.dateTime = new Date(ms).toISOString();
-  node.title = new Date(ms).toLocaleString() + extra;
+  node.title = fmtDateTime(ms) + extra;
   return node;
 }
 // Which phone the SMS went through ("samsung SM-S918U"), shown on every message.
@@ -106,9 +106,9 @@ function deviceEl(deviceId) {
   return node;
 }
 function dayLabel(ms) {
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  if (ms >= start.getTime()) return 'Today';
-  if (ms >= start.getTime() - 86400000) return 'Yesterday';
+  const start = zoneStartOfDay(Date.now());
+  if (ms >= start) return 'Today';
+  if (ms >= zoneStartOfDay(start - 3600000)) return 'Yesterday';
   return 'Earlier';
 }
 const canReply = address => /[0-9]/.test(address);   // Names like "Bank" and most short codes cannot receive a reply.
@@ -374,7 +374,7 @@ const STATUS = {queued: ['Waiting for phone', 'badge tone-warn', 'clock'], sendi
 function statusBadge(status, scheduledFor) {
   if (status === 'queued' && scheduledFor) {   // scheduled: when it will go
     const badge = el('span', undefined, 'badge');
-    badge.append(icon('clock'), 'Sends ' + new Date(scheduledFor).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}));
+    badge.append(icon('clock'), 'Sends ' + fmtDateTime(scheduledFor, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}));
     return badge;
   }
   const [label, cls, name] = STATUS[status] || [status, 'badge', 'hourglass'];
@@ -424,7 +424,7 @@ async function loadConversation() {
   const p = data.person;
   document.getElementById('person-name').textContent = p.name || p.address;
   document.getElementById('person-number').textContent = p.name ? p.address : '';
-  const since = new Date(p.first).toLocaleDateString();
+  const since = fmtDate(p.first);
   const history = document.getElementById('person-history');
   const fact = (name, text) => { const s = el('span', undefined, 'fact'); s.append(icon(name), text); return s; };
   history.replaceChildren(fact('calendar', 'Since ' + since), fact('comments', p.count + (p.count === 1 ? ' message' : ' messages')),
@@ -523,7 +523,7 @@ async function loadSender() {
   document.getElementById('person-number').textContent = many ? parts.map(d => d.person.address).join(' · ') : (g.name ? g.address : '');
   const history = document.getElementById('person-history');
   const fact = (name, text) => { const s = el('span', undefined, 'fact'); s.append(icon(name), text); return s; };
-  history.replaceChildren(fact('calendar', 'Since ' + new Date(Math.min(...parts.map(d => d.person.first))).toLocaleDateString()),
+  history.replaceChildren(fact('calendar', 'Since ' + fmtDate(Math.min(...parts.map(d => d.person.first)))),
                           fact('comments', messages.length + (messages.length === 1 ? ' message' : ' messages')),
                           fact('received', g.received + ' received'), fact('sent', g.sent + ' sent'));
   if (many) history.append(fact('phone', parts.length + ' numbers'));
@@ -740,7 +740,7 @@ replyForm.addEventListener('submit', async event => {
   replySend.disabled = true;
   try {
     const at = document.getElementById('reply-at');
-    const sendAt = at.value ? new Date(at.value).getTime() : null;
+    const sendAt = at.value ? zoneInputEpoch(at.value) : null;
     if (sendAt && sendAt < Date.now()) throw new Error('Pick a time in the future, or clear it to send now.');
     // Private mode: the number and the text are encrypted here; only your phone can read them.
     const [address, text] = privateOn ? [await PrivateMode.seal(replyAddress), await PrivateMode.seal(replyBody.value)] : [replyAddress, replyBody.value];
@@ -748,7 +748,7 @@ replyForm.addEventListener('submit', async event => {
     replyBody.value = '';
     at.value = '';
     countReply();
-    notify(sendAt ? 'Scheduled. Your phone sends it at ' + new Date(sendAt).toLocaleString() + '; cancel it in the outbox until then.'
+    notify(sendAt ? 'Scheduled. Your phone sends it at ' + fmtDateTime(sendAt) + '; cancel it in the outbox until then.'
                   : 'Sending in 10 seconds: press Undo to stop it.');
     if (view === 'messages') closeReply();
     else await loadConversation();

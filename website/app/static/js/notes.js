@@ -17,7 +17,7 @@ const privateReady = (async () => {
   }
 })();
 
-function when(ms) { return new Date(ms).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}); }
+function when(ms) { return fmtDateTime(ms, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}); }
 
 function bubble(n) {
   const li = el('li', undefined, 'bubble ' + (n.from === 'web' ? 'bubble-sent' : 'bubble-received'));

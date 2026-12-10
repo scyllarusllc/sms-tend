@@ -15,6 +15,15 @@
     </div>
     <div class="flex justify-end"><button id="save-settings" type="submit" class="action"><i class="fa-solid fa-check" aria-hidden="true"></i>Save</button></div>
   </form>
+  <section class="panel mt-6" id="timezone" aria-labelledby="timezone-title">
+    <h2 id="timezone-title" class="text-lg font-semibold">Time zone</h2>
+    <p class="section-hint mt-1">Used for the days and hours on the Dashboard. Leave it empty to follow the time zone of the device you are browsing with.</p>
+    <form id="timezone-form" class="mt-4 flex flex-wrap items-end gap-2">
+      <div class="min-w-48 flex-1"><label for="timezone-input">Time zone</label><input id="timezone-input" list="timezone-list" type="text" maxlength="64" autocomplete="off" placeholder="This device (empty)"><datalist id="timezone-list"></datalist></div>
+      <button id="timezone-device" type="button"><i class="fa-regular fa-clock" aria-hidden="true"></i>Use this device: <span id="timezone-device-name">…</span></button>
+      <button type="submit" class="action"><i class="fa-solid fa-check" aria-hidden="true"></i>Save</button>
+    </form>
+  </section>
   <section class="panel mt-6" id="notifications" aria-labelledby="notifications-title">
     <h2 id="notifications-title" class="text-lg font-semibold">Desktop notifications</h2>
     <p class="section-hint mt-1">Show new SMS as notifications on this computer while SMS Tend is open in a tab, or installed as an app (in Chrome or Edge: the install icon in the address bar). They show the sender and the text, so turn them off on a shared computer.</p>
