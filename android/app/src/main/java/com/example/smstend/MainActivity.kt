@@ -773,7 +773,7 @@ class MainActivity : Activity() {
             google = button("Sign in with Google", true) { signInWithGoogle(google) }
             site.add(google, 16)
             freeBadge(site)
-            site.add(text("Syncing to smstend.com is part of SMS Tend Pro: FREE for 7 days, then US$1.99 a month.", 13f, false, MUTED), 10)
+            site.add(text("Free: your newest ${FullSync.PREVIEW} messages, read only. Pro adds live sync and replies: FREE for 7 days, then US$1.99 a month.", 13f, false, MUTED), 10)
             site.add(text("Use your own server  ›", 13f, true, MINT).apply {
                 setPadding(0, dp(14), 0, dp(4))
                 contentDescription = "Use your own server instead of smstend.com"
@@ -885,14 +885,15 @@ class MainActivity : Activity() {
         val pro = Pro.isActive(this)
         val line = row()
         line.addView(text("Signed in to smstend.com", 15f, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        line.addView(pill(if (pro) "Connected" else "Needs Pro", pro))
+        line.addView(pill(if (pro) "Connected" else "Free preview", pro))
         site.add(line, 10)
         site.add(text("As ${settings.googleEmail}. Read and reply at smstend.com: sign in there with the same Google account.", 13f, false, MUTED), 6)
         if (pro) site.add(button("Sync all SMS", true) { withUploadConsent { syncAll() } }, 16)
         else {
             freeBadge(site)
-            site.add(text("Your messages sync to smstend.com with SMS Tend Pro: FREE for 7 days, then US$1.99 a month.", 14f, false, MUTED), 14)
+            site.add(text("Free: see your newest ${FullSync.PREVIEW} messages on smstend.com, read only. Pro adds all of them, live sync and replies from the web: FREE for 7 days, then US$1.99 a month.", 14f, false, MUTED), 14)
             site.add(button("Start free trial", true) { offerPro(direct = true) }, 12)
+            site.add(button("Update free preview", false) { withUploadConsent { syncAll() } }, 10)
         }
         site.add(button("Sign out", false) {
             android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -937,8 +938,8 @@ class MainActivity : Activity() {
                                 // Ask once now; everything then uploads by itself as soon as Pro is on (FullSync).
                                 withUploadConsent {
                                     Thread { runCatching { SyncClient(settings).reportConsent() } }.start()
-                                    if (pro || Pro.isActive(this@MainActivity)) syncAll()
-                                    else { syncStatus?.text = "Signed in as $email."; offerPro() }   // the trial is the next step
+                                    syncAll()   // everything with Pro, else the free preview
+                                    if (!pro && !Pro.isActive(this@MainActivity)) offerPro()   // the trial is the next step
                                 }
                             }.onFailure { e ->
                                 failed(when (e) {
@@ -1192,10 +1193,11 @@ class MainActivity : Activity() {
             .setTitle("Send your messages to $host?")
             .setMessage(if (settings.hosted)
                 "SMS Tend uploads your text messages (sender or recipient number, message text, time, read state) " +
-                "and the contact names on this phone to smstend.com, run by Scyllarus, LLC, where they are stored in a private " +
+                "and contact names on this phone to smstend.com, run by Scyllarus, LLC, where they are stored in a private " +
                 "database for your Google account (${settings.googleEmail}) so you can read and answer them in a browser.\n\n" +
                 "They are used for nothing else: no ads, no analytics, never sold or shared. " +
-                "With Pro this phone also sends the replies you write on smstend.com.\n\n" +
+                "Without Pro only your newest ${FullSync.PREVIEW} messages are uploaded, when you sign in or ask. With Pro all of them " +
+                "are, new ones as they arrive, and this phone also sends the replies you write on smstend.com.\n\n" +
                 "Stop at any time by signing out; delete everything in Settings on smstend.com."
             else
                 "SMS Tend uploads your text messages (sender or recipient number, message text, time, read state) " +

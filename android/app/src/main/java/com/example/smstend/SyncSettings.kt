@@ -38,6 +38,11 @@ class SyncSettings(context: Context) {
         get() = prefs.getString("fullSyncedFor", "") ?: ""
         set(value) = prefs.edit().putString("fullSyncedFor", value).apply()
 
+    /** The same for the free preview on smstend.com (its newest messages only), so it runs by itself once. */
+    var previewedFor: String
+        get() = prefs.getString("previewedFor", "") ?: ""
+        set(value) = prefs.edit().putString("previewedFor", value).apply()
+
     /** This connection (website and token), without keeping the token in another place. */
     val connection: String
         get() = serverUrl + "|" + token.hashCode()

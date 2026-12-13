@@ -88,7 +88,7 @@ class SyncClient(private val settings: SyncSettings) {
     fun reportConsent() { request("/api/phone/consent", "{}") }
 
     /** Returns how many messages the server added (duplicates are ignored server-side). */
-    fun upload(messages: List<SmsMessageData>): Int {
+    fun upload(messages: List<SmsMessageData>, preview: Boolean = false): Int {
         if (messages.isEmpty() || !settings.uploadConsent) return 0   // nothing leaves the phone before the disclosure
         // Private mode: only ever ciphertext. Without the key on this phone, nothing goes up until you unlock it.
         val private = PrivateMode.websiteSaysOn(context)
@@ -104,7 +104,7 @@ class SyncClient(private val settings: SyncSettings) {
             }
         }
         if (payload.length() == 0) return 0
-        val conn = URL("${settings.serverUrl}/api/messages").openConnection() as HttpURLConnection
+        val conn = URL("${settings.serverUrl}/api/messages" + if (preview) "?preview=1" else "").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
             conn.connectTimeout = 10_000
