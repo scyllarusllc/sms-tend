@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Buttons on SMS notifications (also used by Android Auto and watches):
+ * Buttons on SMS notifications (also used by watches):
  * "Mark as read" marks every received SMS in that conversation read; "Reply" sends the typed or spoken answer and
  * marks the conversation read. Either way the notification goes.
  */
