@@ -28,6 +28,8 @@ CONFIG = read_config()
 ORIGIN = CONFIG.get('SMS_TEND_ORIGIN', 'http://127.0.0.1:8120').rstrip('/')
 SECURE_COOKIES = ORIGIN.startswith('https://')
 DB_PATH = Path(CONFIG.get('SMS_TEND_DB') or ROOT / 'data' / 'sms-tend.sqlite3')
+# Hosted: a free account (never had Pro) may look at this many of its newest messages; no live sync, no replies.
+FREE_PREVIEW_MESSAGES = 100
 ADMIN_EMAIL = CONFIG.get('SMS_TEND_ADMIN_EMAIL', '').strip().lower()
 ADMIN_PASSWORD_HASH = CONFIG.get('SMS_TEND_ADMIN_PASSWORD_HASH', '')
 GOOGLE_CLIENT_ID = CONFIG.get('SMS_TEND_GOOGLE_CLIENT_ID', '')

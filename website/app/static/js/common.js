@@ -120,8 +120,18 @@ function avatar(person) {
 
 // The time zone chosen in Settings ('' = this device). Loaded with the session, so pages that await sessionReady can use it.
 let siteZone = '';
+// smstend.com without Pro: no replies from the web; a free account also sees only its newest messages.
+let planCanReply = true;
 const sessionReady = request('/api/session').then(async session => {
   csrfToken = session.csrf_token;
+  planCanReply = session.canReply !== false;
+  const callout = document.getElementById('plan-callout');
+  if (callout && !planCanReply) {
+    callout.querySelector('span').textContent = (session.preview
+      ? 'Free preview: your newest ' + session.preview + ' messages, read only. Press “Update free preview” in the app to refresh them. '
+      : 'Pro has ended: what is here stays, read only. ') + 'SMS Tend Pro adds live sync, all your messages and replies from the web.';
+    callout.hidden = false;
+  }
   try { siteZone = (await request('/api/settings')).settings.timezone || ''; } catch (_) { /* keep the device zone */ }
 });
 const zoneOpts = (options = {}) => siteZone ? {...options, timeZone: siteZone} : options;

@@ -15,6 +15,7 @@
   {% if not device_token_set %}
   <p class="callout mb-6" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>No device token is set, so phones cannot upload. Run <code>make device-token</code>, put the line in <code>.env</code> and restart.</span></p>
   {% endif %}
+  <p id="plan-callout" class="callout mb-6" hidden><i class="fa-solid fa-crown" aria-hidden="true"></i><span></span></p>
   <div class="view-tabs mb-4" role="group" aria-label="Show messages as">
     <button id="view-senders" type="button" aria-pressed="true" title="One row per sender: the numbers of one contact, or of one 【signature】 like 腾讯云, together in one timeline"><i class="fa-solid fa-people-group" aria-hidden="true"></i>People</button>
     <button id="view-people" type="button" aria-pressed="false" title="One row per number you text with"><i class="fa-regular fa-comments" aria-hidden="true"></i>Conversations</button>

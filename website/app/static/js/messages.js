@@ -714,6 +714,7 @@ const replySend = document.getElementById('reply-send');
 let replyAddress = '';
 
 function openReply(address, container, focus) {
+  if (!planCanReply) return;
   if (replyAddress !== address) replyBody.value = '';
   replyAddress = address;
   document.getElementById('reply-to').textContent = address;

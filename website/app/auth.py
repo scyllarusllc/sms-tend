@@ -182,6 +182,24 @@ def _require_pro(request: Request) -> None:
         db.close()
 
 
+def require_uploader(request: Request) -> None:
+    """Like require_device, and it also lets a free hosted account through when the app asks for the free preview
+    (?preview=1): request.state.preview is then True and the upload keeps only the newest messages. Without the flag a
+    free account is refused as before, so new-SMS forwarding and live sync stay Pro."""
+    if not device_authorized(request):
+        raise HTTPException(401, 'Missing or wrong device token')
+    request.state.preview = False
+    if config.HOSTED and request.query_params.get('preview') == '1':
+        from . import accounts
+        db = accounts.connect()
+        try:
+            request.state.preview = accounts.is_preview(db, accounts.device_user(request))
+        finally:
+            db.close()
+    if not request.state.preview:
+        _require_pro(request)
+
+
 def require_reader(request: Request, session: dict | None = Depends(current_session)) -> None:
     """Read access: the signed-in admin (dashboard) or a phone with the device token (iOS app)."""
     if session:

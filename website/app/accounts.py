@@ -253,6 +253,15 @@ def is_pro(db: sqlite3.Connection, user_id: str) -> bool:
     return pro
 
 
+def is_preview(db: sqlite3.Connection, user_id: str) -> bool:
+    """A free account: no Pro now and never had it. It may upload its newest messages to look at (read only).
+    A lapsed subscriber is not one: their history is kept as it is and nothing is trimmed."""
+    if is_pro(db, user_id):
+        return False
+    row = account(db, user_id)
+    return bool(row) and not row['pro_at'] and not row['pro_until']
+
+
 def check_purchase(db: sqlite3.Connection, user_id: str, purchase_token: str) -> int:
     """Ask Google Play about this subscription and remember the answer for the account. Returns pro_until (seconds).
     A subscription counts for one account: reporting it on another account moves it there."""

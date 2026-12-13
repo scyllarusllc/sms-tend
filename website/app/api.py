@@ -28,7 +28,7 @@ from . import auth, config
 from . import people as people_mode
 from . import topics as topic_rules
 from . import stats as stats_mode
-from .auth import current_session, require_csrf, require_device, require_reader, require_user
+from .auth import current_session, require_csrf, require_device, require_uploader, require_reader, require_user
 from .db import get_db, get_sessions_db
 
 router = APIRouter()
@@ -41,7 +41,21 @@ class LoginIn(BaseModel):
 
 @router.get('/api/session')
 def session_info(session: dict = Depends(require_user)):
-    return {'csrf_token': session['csrf_token'], 'user': {'email': session['email']}, 'hosted': config.HOSTED}
+    return {'csrf_token': session['csrf_token'], 'user': {'email': session['email']}, 'hosted': config.HOSTED,
+            **_account_state(session['user_id'])}
+
+
+def _account_state(user_id: str) -> dict:
+    """What the signed-in website may do: replies need Pro on smstend.com; `preview` is the free account's limit."""
+    if not config.HOSTED:
+        return {'canReply': True, 'preview': 0}
+    from . import accounts
+    db = accounts.connect()
+    try:
+        return {'canReply': accounts.is_pro(db, user_id),
+                'preview': config.FREE_PREVIEW_MESSAGES if accounts.is_preview(db, user_id) else 0}
+    finally:
+        db.close()
 
 
 @router.get('/api/auth/providers')
@@ -231,7 +245,7 @@ def message_id(m: MessageIn) -> str:
 
 
 @router.post('/api/messages')
-def upload_messages(request: Request, payload: list | dict = Body(...), _device: None = Depends(require_device), db=Depends(get_db)):
+def upload_messages(request: Request, payload: list | dict = Body(...), _device: None = Depends(require_uploader), db=Depends(get_db)):
     """Body: one message, an array of messages, or {"messages": [...]}. Plain `def`: SQLite stays on one thread."""
     items = payload if isinstance(payload, list) else payload.get('messages', [payload]) if isinstance(payload, dict) else None
     if not isinstance(items, list) or not items:
@@ -251,6 +265,10 @@ def upload_messages(request: Request, payload: list | dict = Body(...), _device:
             raise HTTPException(409, 'Private mode is on: enter your private password in the app (Sync tab).')
         if not secret and (encrypted or m.bodyTag):
             raise HTTPException(409, 'Private mode is off on the website: the app will upload again without encryption.')
+    preview = request.state.preview
+    received_count = len(messages)
+    if preview:   # free account: only the newest ones are looked at, let alone stored
+        messages = sorted(messages, key=lambda m: m.timestamp, reverse=True)[:config.FREE_PREVIEW_MESSAGES]
     now = int(time.time() * 1000)
     rows = {message_id(m): m for m in messages}
     known = set()
@@ -275,8 +293,12 @@ def upload_messages(request: Request, payload: list | dict = Body(...), _device:
                        "read_override=CASE WHEN messages.read_override=excluded.read THEN NULL ELSE messages.read_override END",
                        [(i, m.deviceId.strip() or 'unknown', m.address.strip(), m.body, m.timestamp, m.type, now, m.name.strip(),
                          1 if m.read or m.type == 'sent' else 0, m.bodyTag) for i, m in rows.items()])
+    if preview:   # what arrived earlier makes room: a free account never holds more than the preview
+        with db:
+            db.execute('DELETE FROM messages WHERE id NOT IN (SELECT id FROM messages ORDER BY timestamp DESC LIMIT ?)',
+                       (config.FREE_PREVIEW_MESSAGES,))
     from . import webpush   # browsers that asked for notifications hear about new SMS, even with no tab open
-    webpush.notify_new(db, [{'address': m.address.strip(), 'body': m.body, 'type': m.type, 'read': bool(m.read),
+    if not preview: webpush.notify_new(db, [{'address': m.address.strip(), 'body': m.body, 'type': m.type, 'read': bool(m.read),
                              'timestamp': m.timestamp, 'name': m.name.strip()} for i, m in rows.items() if i not in known])
     if config.HOSTED:   # funnel: first successful sync
         from . import accounts
@@ -285,7 +307,7 @@ def upload_messages(request: Request, payload: list | dict = Body(...), _device:
             accounts.milestone(adb, accounts.device_user(request), 'first_sync_at')
         finally:
             adb.close()
-    return {'received': len(messages), 'added': len(set(rows) - known)}
+    return {'received': received_count, 'added': len(set(rows) - known), **({'preview': config.FREE_PREVIEW_MESSAGES} if preview else {})}
 
 
 @router.get('/api/messages')
@@ -340,7 +362,9 @@ def _outbox_row(r) -> dict:
 
 
 @router.post('/api/outbox')
-def queue_reply(body: ReplyIn, _session: dict = Depends(require_csrf), db=Depends(get_db)):
+def queue_reply(body: ReplyIn, session: dict = Depends(require_csrf), db=Depends(get_db)):
+    if not _account_state(session['user_id'])['canReply']:
+        raise HTTPException(402, 'Replying from the web is part of SMS Tend Pro. Start it in the app (Sync tab).')
     from . import private
     address = body.address.strip()
     if private.enabled(db):   # private mode: the browser encrypted the number and the text; only the phone can read them
