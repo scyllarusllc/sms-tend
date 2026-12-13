@@ -40,7 +40,7 @@ object Notifier {
             builder.setContentTitle(context.getString(R.string.private_title)).setContentText(context.getString(R.string.private_text))
                 .addAction(markReadAction(context, threadId))
         } else {
-            // A chat-style notification with Reply and Mark as read: what Android Auto and watches read out and answer.
+            // A chat-style notification with Reply and Mark as read: what watches read out and answer.
             val sender = android.app.Person.Builder().setName(m.name.ifEmpty { m.address }).setKey(m.address).build()
             val me = android.app.Person.Builder().setName(context.getString(R.string.you)).build()
             builder.setStyle(Notification.MessagingStyle(me).addMessage(m.body, m.timestamp, sender))
@@ -61,7 +61,7 @@ object Notifier {
             "Copy $code", pending).build()
     }
 
-    /** "Reply" on the notification: type (or, in the car, say) an answer; it is sent with the conversation's SIM. */
+    /** "Reply" on the notification: type (or dictate) an answer; it is sent with the conversation's SIM. */
     private fun replyAction(context: Context, threadId: Long, address: String): Notification.Action {
         val intent = Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.REPLY)
             .putExtra(NotificationActionReceiver.EXTRA_THREAD, threadId).putExtra(NotificationActionReceiver.EXTRA_ADDRESS, address)
@@ -74,7 +74,7 @@ object Notifier {
     }
 
     /** "Mark as read" on the notification: marks the conversation read without opening the app (live sync then
-     *  tells the website). Marked as the semantic mark-as-read action, so Android Auto and watches can use it too. */
+     *  tells the website). Marked as the semantic mark-as-read action, so watches can use it too. */
     private fun markReadAction(context: Context, threadId: Long): Notification.Action {
         val intent = Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.MARK_READ)
             .putExtra(NotificationActionReceiver.EXTRA_THREAD, threadId)

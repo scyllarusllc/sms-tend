@@ -142,11 +142,6 @@
             android:name=".MmsSentReceiver"
             android:exported="false" />
 
-        <!-- Android Auto reads and answers messages through the chat-style notifications (Notifier). -->
-        <meta-data
-            android:name="com.google.android.gms.car.application"
-            android:resource="@xml/automotive_app_desc" />
-
         <!-- Home-screen widget: the newest conversations. -->
         <receiver
             android:name=".ConversationsWidget"
